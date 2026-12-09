@@ -1,5 +1,5 @@
 # STYRDOKUMENT – Simplify för Bforartists 3.5.1
-**Version:** 1.1 (styrande produkt- och teknikdokument)  
+**Version:** 1.2 (styrande produkt- och teknikdokument)  
 **Datum:** 2026-12-09  
 **Repository:** https://github.com/Northsw-spec/Simplify  
 **Masterprompt:** [MASTERPROMPT.md](MASTERPROMPT.md)  
@@ -20,6 +20,7 @@
 3. **Självständig teknik över originalets implementation.** Nya algoritmer och nya användarfunktioner ska aktivt utvecklas. Målet är förbättrad siluett, ocklusion, perspektiv, alpha, materialtrohet, reflektioner, skuggor och temporär stabilitet, inte pixelidentisk källkod eller samma shadertrick.
 4. **Flera användbara kvalitetsnivåer.** Minst ett snabbt läge, ett välvaliderat högkvalitetsläge och anpassade/avancerade inställningar ska kunna väljas. Nuvarande utvecklingsprofiler med upp till 128 djupsteg är ett **implementationsintervall, inte projektets slutliga kvalitetstak**. Högre värden får införas efter dokumenterad validering.
 5. **Bevisa förbättringar.** Jämför mot originalmodellens korrekta rendering och, när lagligt tillgänglig, mot referensaddonen. Testa flera slags geometri, komplexa material, långa kameraorbiter, när- och fjärrvyer, bildfel och tidsstabilitet. En högre steginställning kan försämra vissa vinklar och får därför inte beskrivas som automatiskt bättre.
+   **Shaderarkitektur:** Undvik genererade duplicerade matematikgrenar och oanvända noder, faktorisera invarianta uttryck före samplingloopar och kapsla återanvändbar projektion. Färre noder är önskvärt men **inte** ett mål som får minska antal nödvändiga samplingar eller försämra bilden. Visa matematisk ekvivalens, visuella regressionstester och resurspåverkan. Skilj Blender-nodantal, Image Texture-noder, GPU-instruktioner och verkliga texturhämtningar. Från BCON26-videon är hela originalshaderns nodantal **okänt**.
 6. **Resurssäkerhet krävs fortfarande.** Mät shaderkompilering, CPU/GPU-kostnad, atlasminne, VRAM och eventuella kraschrisker. Lägg till tydliga kostnadsprognoser, profilval, möjligheter att avbryta och säkra gränser. Ingen obegränsad shadergenerering, tyst dataskada eller out-of-memory som oavsiktligt normalläge.
 7. **Överlägsenhet är ett utvecklingsmål, inte ett redan uppnått resultat.** Ange alltid vilka kvalitetsdimensioner och definierade tester som bevisar ett verkligt övertag. När direkt referenstest saknas ska 'bättre än Imposter Cards' stå som **inte verifierat**.
 
@@ -132,6 +133,8 @@ Säkra arbetsflöden omfattar markering, uppdatering, ångra/gör om där Blende
 | F-032 | P1 | Höga användarstyrda shaderkvaliteter med mätbar effekt och tydligt redovisade samplings-, kompilations- och minneskostnader | T1, T2, T4 |
 | F-033 | P2 | Säkert beräknings-/minnesskydd för avancerade kvalitetsnivåer, felavbrott och reproducerbar progress | T1, T3, T4 |
 | F-034 | P3 | Redovisad, verifierad förbättring jämfört med referenstekniken på definierade kvalitets- eller funktionsdimensioner; inga påståenden utan A/B-underlag | T2, T4, T5 |
+| F-035 | P1 | Shadergeneratorn återanvänder matematisk projektion och invarianta uttryck; bevarar definierad samplingsbudget med verifierad visuell likvärdighet i golden-fixtures | T0, T1, T2 |
+| F-036 | P2 | Spårbar shaderdiagnostik: separata mått för totalt nodantal, Image Texture-noder, logisk samplingbudget, graf-/kompileringstid, faktiska GPU-mätningar där möjliga och visuell avvikelse | T1, T2, T4 |
 
 **Kravstatus** dokumenteras som `NOT STARTED`, `IN PROGRESS`, `IMPLEMENTED UNVERIFIED`, `FAILED`, `VERIFIED` eller `ACCEPTED EXCEPTION`. "Implemented" är inte samma sak som "verified". Godkända undantag kräver skriftlig användaracceptans och beskrivna konsekvenser.
 
@@ -203,6 +206,8 @@ En användbar matematisk härledning för ray/plane är `t = dot(Q-P, n) / dot(V
 - Fler steg är inte en garanti för bättre bild. Testa profilerna på många objekt och synvinklar; rapportera kvalitetsvinster **och** regressioner samt kompileringstid, renderkostnad och minnesbehov.
 - Begränsa bara extrema inställningar av dokumenterade skäl som drivrutins-/GPU-gränser, krasch- och minnesrisker eller praktisk stabilitet, **inte** för att referensaddonen använder färre samplingar.
 - Ange verkliga texturhämtningar per kanal/profil när de går att mäta. Ett enda texturuppslag eller draw call är **inte** ett krav. Delat material betyder inte automatiskt ett draw call.
+- Strukturera beräkningarna så att upprepade provtagningssteg återanvänder axelval, strål- och UV-projektionskoefficienter, atlasposition, djupskala och andra invarianta deluttryck i stället för att duplicera hela nodkedjan. För `q(t)=p+t·d` kan beräkningar ofta faktoriseras till `u(t)=u₀+t·u₁`, `v(t)=v₀+t·v₁` och `z(t)=z₀+t·z₁`. Det är tekniska förslag, inte ett krav på identisk implementation i varje backend.
+- **Nodkostnad ≠ samplingskostnad.** Följ utvecklingen med separata mått för noder och länkar, textursamplingsnoder, logiskt provtagningsantal, verklig GPU-kostnad där mätbar samt pixelavvikelser och artefakter. Jämför samma kvalitetsprofil och kamera före/efter. Godkänn inte visuellt sämre resultat som 'optimerat' enbart på grund av färre noder.
 
 ### 6.3 Tri-Planar och Six-Plane
 - **Tri-Planar** har tre faktiska plan, lämpliga för bättre skuggkastning/reflektionsrespons. Skillnaden mot de tre *virtuella* shaderplanen ska framgå av kod, UI och tester.
@@ -256,6 +261,10 @@ En exporterad mesh/glTF med vanliga material är **inte likvärdig** med överf�
 ---
 
 ## 9. Kvalitetsplan: tester och scenbibliotek
+
+**Shaderrefaktorering:** Lägg till rena algebraiska ekvivalenstester som jämför förenklade uttryck med oberoende direktberäkning för alla sex riktningar, extrema koordinater och objekttransformer. Mät nod-/länkantalen vid fasta kvalitetsprofiler. Rendera exakt samma original/proxy-scen före/efter ändringen, jämför per vinkel och märk varje skillnad. Särskilj **godkänt grafbygge**, **visuell ekvivalens** och **uppmätt GPU-prestanda** i testprotokollet.
+
+
 
 ### 9.1 Testnivåer
 - **T0 Python:** ren matematik, UV/atlas, sexsidig orientering, datakontrakt, migrering, minnesgränser, felparametrar.
@@ -410,6 +419,7 @@ En första fullständig release får godkännas först om följande checkpunkter
 - [ ] Save/reopen, uninstall och restore bevarar användarens projekt.
 - [ ] Export finns och är verifierad i samtliga motorer som releasen **påstår** stödja; obligatoriska P3-exportmål kan endast undantas av användaren.
 - [ ] Riktiga prestationsmätningar, kvalitetsprofiler och realistisk jämförelse med originalet finns publicerade med ärliga avgränsningar; dokumentera verifierade kvalitets-/funktionsförbättringar och markera ännu ej verifierade jämförelser.
+- [ ] Shadergrafens resursprofil, återanvändbar matematik och visuella regressionstester är verifierade för relevanta lägen; ingen godtycklig gräns för referensens samplingar eller obevisad uppgift om originalshaderns nodantal används.
 - [ ] Inga öppna kritiska fel, otestade säkerhetsrisker eller regressionsbrott.
 - [ ] Källkod, installations-ZIP, manual, testfixture, licens och ändringslogg motsvarar exakt release-commit.
 

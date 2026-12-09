@@ -1,5 +1,5 @@
 # MASTERPROMPT – Simplify
-**Version:** 1.1  
+**Version:** 1.2  
 **Datum:** 2026-12-09  
 **Projekt:** [Northsw-spec/Simplify](https://github.com/Northsw-spec/Simplify)  
 **Målplattform:** Bforartists **3.5.1** (baserad på Blender 3.5.1)  
@@ -27,6 +27,9 @@ Om en ny uppgift strider mot ett uttryckligt projektkrav: dokumentera konflikten
 - **Ingen arkitekturlåsning.** Återskapa originalets *eftersträvade visuella beteende* som jämförelse, men använd vid behov djupmedveten ray marching, adaptiv sampling, flervyefusion, multi-layer-depth, per-pixel-occlusion, förbättrad siluett, normal/PBR och självständigt framtagna algoritmer.
 - **Kvalitetsprofiler med kontroll.** Stöd snabba förhandsvisningar samt höga och användarstyrda kvaliteter. Den aktuella experimentella utvecklingsprofilen kan ha 8/16/32/64/96 och anpassat 4–128 djupsteg; **128 är en tillfällig implementationsgräns, inte produktens framtida tekniska tak**. Nya högre nivåer är tillåtna efter resurs- och kompatibilitetstest.
 - **Fler samplingar garanterar inte bättre bild.** Varje teknik-/kvalitetsförändring ska jämföras på samma scener, vinklar, avstånd och material: siluett, alpha, färg, djup, PBR, bildstabilitet och resurskostnad. Även kvalitetsregressioner i enstaka vinklar ska redovisas.
+- **Undvik onödigt stora shadergrafer utan att sänka kvaliteten.** Bryt ut och återanvänd gemensamma uttryck, förenkla matematik algebraiskt, dela beräknade koordinattransformer och använd enhetstestad genereringslogik. En reduktion av antalet noder är bara en förbättring om korrekthet, återställning och bildresultat bevaras eller förbättras.
+- **Blanda inte ihop mätetal.** Antal Blender-noder, Image Texture-noder, unika texturer, deklarerade samplingssteg, faktiska GPU-texturhämtningar, GPU-instruktioner, shaderkompileringstid, render-/bildrutetid, draw calls och VRAM är **olika mått**. Ange exakt vilket mått som avses och under vilken mätmiljö. Nodantal ensamt visar varken prestanda eller bildkvalitet.
+- **Påstå inget okänt om BCON26.** Föredraget visar fragment av nodgrafer men ger inget verifierat totalt nodantal för hela originaladdonens avancerade shader. Antal noder i den kompletta originalprodukten är **okänt** tills originalmaterial eller källkod kan mätas.
 - **Resurskontroller är fortfarande obligatoriska:** förutsägbar minnesanvändning, rimliga kompilerings- och rendergränser, progress/avbrytning och tydliga varningar vid extrema inställningar. Undvik obegränsad körning, krascher och tyst datakorruption; sänk inte kvaliteten godtyckligt för att efterlikna BCON26.
 - **Överträffa är ett verifieringsmål, inte ett faktapåstående.** Redovisa vilka definierade testfall, funktioner och mätningar som faktiskt visar en förbättring över referensen. Utan tillgänglig originalimplementation är den relativa förbättringen **inte verifierad**.
 
@@ -92,6 +95,8 @@ Om en ny uppgift strider mot ett uttryckligt projektkrav: dokumentera konflikten
 - Hantera max-atlasstorlek, antal bilder, minnesgräns och avbrutna processer utan krasch eller felaktigt 'success'.
 - UI ska vara användbart i Bforartists 3.5.1 och hålla sig borta från API:er som introducerats i Blender 4.x/5.x.
 - Ingen algoritm, shadernodstruktur, projektionsteknik eller samplingsgräns från BCON26 är normativ. Behåll utbytbara shaderbackend-varianter och versionerad metadata så att en korrektare metod kan ersätta en enklare utan att gamla projektfiler förstörs.
+- Extrahera **invarianta beräkningar** ur samplingloopar: strålens position som funktion av t, atlas-UV och djup kan ofta beskrivas som affina origin-/slope-uttryck per synlig sida. Återanvänd samma indata, verifiera formelidentitet mot oberoende referens och gör visuell regression före godkännande.
+- Inför strukturella regressionstester för nodgrafens storlek och samplingbudget i relevanta kvalitetsprofiler; dessa är **resursgrindar**, aldrig självständigt bevis för korrekt rendering eller ett godtyckligt krav på få noder. Skilj Bforartists-test från Python- och CI-test.
 
 ## 5. Kodstandard och review
 Varje teknisk ändring ska:
