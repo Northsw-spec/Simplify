@@ -115,7 +115,7 @@ try:
         camera_at(0)
         settings = scene.simplify_settings
         settings.geometry_mode = mode
-        settings.tile_resolution = '128'
+        settings.tile_resolution = '256' if mode == 'ORBIT' else '128'
         settings.render_samples = 8
         settings.depth_quality = 'CUSTOM'
         settings.depth_steps = 32

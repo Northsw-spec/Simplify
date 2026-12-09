@@ -13,7 +13,8 @@ from .quality import resolve_depth_steps, validate_refinement_steps
 from .capture import capture_sources
 from .geometry import make_material, make_proxy
 from .volumetric import make_volumetric_proxy
-from .orbit import capture_orbit_sources
+from .orbit import capture_orbit_sources, VIEWS_PER_SOURCE
+from .layout import atlas_grid
 from .identity import match_source, unique_source_id, SOURCE_UID
 
 MAX_SOURCES = 8
@@ -127,6 +128,18 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
             self.report({'ERROR'}, 'Single plane requires an active scene camera')
             return {'CANCELLED'}
         resolution = int(settings.tile_resolution)
+        if orbit:
+            if len(sources) != 1:
+                self.report({'ERROR'}, 'Research orbit mode currently supports one source at a time')
+                return {'CANCELLED'}
+            if context.scene.camera.data.type not in {'PERSP', 'ORTHO'}:
+                self.report({'ERROR'}, 'Orbit mode requires a perspective or orthographic camera')
+                return {'CANCELLED'}
+            try:
+                atlas_grid(VIEWS_PER_SOURCE, resolution)
+            except ValueError as exc:
+                self.report({'ERROR'}, 'Orbit atlas too large: %s; choose 128 or 256 px' % exc)
+                return {'CANCELLED'}
         try:
             depth_steps = resolve_depth_steps(settings.depth_quality, settings.depth_steps)
             depth_refine_steps = validate_refinement_steps(settings.depth_refine_steps)

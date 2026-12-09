@@ -9,7 +9,7 @@ class SIMPLIFY_PG_settings(bpy.types.PropertyGroup):
         name='Geometry / Shader',
         description='Compare virtual research projection against existing depth and crossed-card modes',
         items=[('VIRTUAL3', 'Virtual 3-plane (research)', 'Three alpha-weighted six-view projections; fails visual orbit acceptance'),
-               ('ORBIT', 'Orbit multi-view (research)', 'One card, 144 captured directions, nearest-view atlas; slow bake, not Murphy'),
+               ('ORBIT', 'Orbit multi-view (research)', 'One card, 324 perspective-matched views; slow bake, opt-in and not Murphy'),
                ('TRIPLANAR', 'Legacy physical three cards', 'Crossed cards distort complex meshes'),
                ('SINGLE', 'Legacy ray/depth experiment', 'Expensive, incomplete ray-box / depth-march comparison')],
         default='SINGLE',

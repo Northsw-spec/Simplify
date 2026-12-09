@@ -105,3 +105,22 @@ Unlike Murphy's technique, this increases capture count and storage,
 and may show discrete frame popping, parallax error, and perspective
 differences. Its result must be evaluated using actual Suzanne images;
 not assumed to pass merely because it renders.
+
+## Orbit image diagnosis and camera-matched revision
+
+The first target EEVEE ORBIT render passed the lifecycle and showed one
+coherent head, but FAILED the strict image gate: worst IoU 0.896 and
+RGB MAE 6.778 at 24x6 viewpoints, 128px orthographic capture.
+The first problem is a known mismatch: screenshot orbit used a 55 mm
+perspective camera, but the orbit captures were orthographic with a
+15-degree elevation ring nearest to the 21.8-degree camera elevation.
+
+Revision ORBIT_CAMERA_MATCH_1 now records the source scene camera's type,
+lens, sensor and radial distance (or orthographic scale), captures from
+36x9 orientations, and scales the physical card to the resulting
+perspective frame width. It is an opt-in experimental mode, restricted
+to one source per generation with a preflight atlas-capacity guard.
+Lens-shifted cameras are explicitly unsupported, not silently
+approximated. The BFA3.5.1 image gate is still required; no acceptance
+is claimed ahead of real renders. Viewpoints are still nearest-neighbor
+and may pop at angle-bin boundaries. Captures are distance-specific.
