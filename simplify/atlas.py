@@ -10,7 +10,7 @@ import bpy
 from .layout import atlas_grid
 
 
-def make_atlas(tiles, resolution):
+def make_atlas(tiles, resolution, data=False):
     """Return a packed Blender RGBA image; no external asset path is required."""
     count = len(tiles)
     columns, rows = atlas_grid(count, resolution)
@@ -26,11 +26,13 @@ def make_atlas(tiles, resolution):
             dst = ((origin_y + y) * width + origin_x) * 4
             src = y * row_width
             pixels[dst:dst + row_width] = tile[src:src + row_width]
-    image = bpy.data.images.new("Simplify Atlas " + uuid.uuid4().hex[:8],
+    image = bpy.data.images.new(("Simplify Depth " if data else "Simplify Atlas ") + uuid.uuid4().hex[:8],
                                  width=width, height=height,
                                  alpha=True, float_buffer=False)
     try:
         image.alpha_mode = 'STRAIGHT'
+        if data:
+            image.colorspace_settings.name = 'Non-Color'
         image['simplify_owned_atlas'] = True
         image.pixels.foreach_set(pixels)
         image.update()

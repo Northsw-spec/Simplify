@@ -46,6 +46,8 @@ try:
         assert proxy.get('simplify_kind')
         assert len(proxy.data.polygons) == expected_polygons
         assert cube.hide_render
+        if mode == 'SINGLE':
+            assert proxy.get('simplify_projection_method') == 'RAYBOX'
         assert len([n for n in proxy.active_material.node_tree.nodes
                     if n.type == 'TEX_IMAGE']) == 1
         image_node = next(n for n in proxy.active_material.node_tree.nodes

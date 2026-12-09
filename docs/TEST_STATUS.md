@@ -1,4 +1,24 @@
-# Validation status – Simplify development v0.2.1
+# CURRENT validation – v0.3.0 (2026-12-09)
+
+All results in this section were obtained with the **user-provided Bforartists 3.5.1 AppImage**, whose internal API reports Blender 3.6.0 Alpha, using software OpenGL EGL (not a GPU benchmark).
+
+| Gate | Current result |
+|---|---|
+| T0 syntax and pure unit tests | **PASS 22/22** |
+| T1 old cube/three-card smoke and Restore | **PASS** in AppImage |
+| T1 new two-source hybrid smoke (cube + rotated ellipsoid) | **PASS**, correct RAYBOX/DEPTH_MARCH choices, shared color atlas, two packed images and no owned-resource leaks on Restore |
+| T1 packaged ZIP install/enable/disable | **PASS** for v0.3.0 |
+| T1 depth-mode .blend reopen without add-on | **PASS**, 360×360 RGBA max pixel difference 0, two embedded atlas images |
+| T2 six-color cube from four angles | **PASS only for this fixture**; RGB MAE 0.841/1.011/1.418/0.754 |
+| T2 rotated nonuniform sphere from four angles | **IMPROVED / PARTIAL**, RGB MAE 4.010/5.289/3.040/3.445 versus 11.774/18.713/11.430/15.014 previously |
+| T2 complex scenes, transparent foliage, concave models | **NOT RUN** |
+| T3 failure injection/large-batch stress, T4 GPU performance/engine exports, T5 original-add-on parity | **NOT RUN** |
+
+The sphere improvement removes the prominent detached duplications seen in v0.2.1 but does not establish depth, PBR, multi-slice, self-shadow, transparency, or performance equivalence. **F-005/F-006 remain IN PROGRESS**. The experiment requires 9 depth + 1 color samples at the default 8 steps and does not meet the final low-cost shader target.
+
+---
+
+## Historical v0.2.1 baseline (superseded for changed features)
 
 **Date:** 2026-12-09. **Source:** user-supplied `Bforartists-3.5.1.AppImage`, x86_64 Linux. Extracted via `--appimage-extract` because FUSE was unavailable; launched `squashfs-root/AppRun` in background with surfaceless EGL (software rendering, no GPU performance claim).
 

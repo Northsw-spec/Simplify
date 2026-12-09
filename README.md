@@ -1,6 +1,6 @@
 # Simplify — experimental impostor add-on for Bforartists 3.5.1
 
-**Status: v0.2.1 development prototype; cube smoke and visual tests pass in user-supplied Bforartists 3.5.1 AppImage, but many production requirements remain UNVERIFIED. This is NOT an identical reimplementation of Imposter Cards: Nacho Time.**
+**Status: v0.3.0 EXPERIMENTAL, verified only on limited Bforartists AppImage fixtures. NOT feature-complete, production-ready, or identical to the original Imposter Cards.**
 
 Simplify generates six orthographic Eevee captures per source object and packs them into one shared RGBA atlas. Two **experimental** impostor variants are available:
 
@@ -10,6 +10,36 @@ Simplify generates six orthographic Eevee captures per source object and packs t
 | **Single card (experimental)** | 1 camera-facing quad | Per-fragment ray vs virtual box, six face selection and perspective-aware UV sampling | A box is not a true object depth field; requires scene camera, costly node network, per-source material, no reliable close-up depth/shadows |
 
 **Important:** The single-card variant does not use Eevee material-output true displacement. It uses a camera-tracking constraint to orient a physical quad and a shader that simulates virtual cuboid sides. It is an independently developed starting point—not verified as the exact original shader.
+
+
+## v0.3.0 geometric-depth hybrid – verified development status (2026-12-09)
+
+The user's Bforartists 3.5.1 AppImage runs and embeds a **Blender 3.6.0 Alpha** API. Single-card generation now evaluates a six-view **BVH first-hit depth atlas** in addition to the color atlas. A source that fills all six faces of its virtual cuboid (e.g. a uniform cube) retains the inexpensive, original **RAYBOX** path. Other meshes use a depth-marched per-pixel perspective ray against a **dominant camera-facing orthographic face**, with a configurable **8 steps by default** (9 depth reads plus 1 color lookup). This reduces detached/ghost projections but is substantially more expensive than the original BCON26 concept and is not true multiview layered reconstruction.
+
+**Measured EEVEE image difference (360x360, RGBA composited on white, RGB MAE 0–255):**
+
+| View | v0.2.1 sphere | v0.3.0 sphere | v0.3.0 cube (unchanged) |
+|---|---:|---:|---:|
+| Diagonal | 11.774 | **4.010** | 0.841 |
+| Reverse | 18.713 | **5.289** | 1.011 |
+| Above | 11.430 | **3.040** | 1.418 |
+| Side | 15.014 | **3.445** | 0.754 |
+
+The sphere test uses a rotated, nonuniformly scaled sphere with six emissive face colors. These are **narrow test-case results**, not proof of accurate concave/transparent models or GPU performance. Material cutouts are not represented in geometric depth. Real material passes, multi-layer occlusion, smooth transitions between dominant faces, depth editing, LOD, efficient single-sample shader, engine exports and benchmarks remain open requirements.
+
+**Verified in AppImage:** existing Smoke (cube/three cards/restore), new mixed two-source depth smoke (one RAYBOX, one DEPTH_MARCH, shared beauty atlas, packed depth atlas, no orphaned owned images), package install/enable/disable, .blend save+reopen without add-on (RGBA max pixel difference **0**), **22/22 Python tests**. In the packaged test script use `--python-exit-code 1` to propagate Python errors. The AppImage used software-EGL rendering; no real GPU draw-call metrics have been measured.
+
+Run:
+```sh
+python -m unittest discover -s tests -v
+python scripts/package.py
+/path/to/AppRun -b --factory-startup --python-exit-code 1 --python scripts/smoke_bpy.py
+/path/to/AppRun -b --factory-startup --python-exit-code 1 --python scripts/smoke_depth_bfa.py
+/path/to/AppRun -b --factory-startup --python-exit-code 1 --python scripts/check_zip_bfa.py
+```
+
+All prior sections describing v0.2.x are historical context; this section is the current verified implementation status. Do not merge as a complete release.
+
 
 ## Target and governance
 

@@ -1,0 +1,14 @@
+"""Manual install/enable/disable check for package.py ZIP in target AppImage."""
+from pathlib import Path
+import bpy
+archive=Path(__file__).resolve().parents[1]/'Simplify_Bforartists_3.5.1.zip'
+assert archive.exists()
+assert bpy.ops.preferences.addon_install(filepath=str(archive),overwrite=True)=={'FINISHED'}
+assert bpy.ops.preferences.addon_enable(module='simplify')=={'FINISHED'}
+import simplify
+assert simplify.bl_info['version']==(0,3,0)
+assert hasattr(bpy.context.scene.simplify_settings,'depth_steps')
+print('SIMPLIFY_ZIP_INSTALL_V030_OK',bpy.app.version_string)
+assert bpy.ops.preferences.addon_disable(module='simplify')=={'FINISHED'}
+assert 'simplify' not in bpy.context.preferences.addons
+print('SIMPLIFY_ZIP_DISABLE_V030_OK')

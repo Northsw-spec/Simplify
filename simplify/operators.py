@@ -6,6 +6,8 @@ import traceback
 import bpy
 
 from .atlas import make_atlas
+from .depth import capture_depths
+from .depth_math import can_use_box_projection
 from .capture import capture_sources
 from .geometry import make_material, make_proxy
 from .volumetric import make_volumetric_proxy
@@ -121,19 +123,30 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
             return {'CANCELLED'}
         resolution = int(settings.tile_resolution)
         image = None
+        depth_image = None
+        projection_methods = []
         material = None
         proxies = []
         try:
             tiles, frames = capture_sources(context, sources, resolution,
                                             settings.render_samples)
             image = make_atlas(tiles, resolution)
+            if single:
+                depth_tiles = capture_depths(sources, frames, resolution)
+                projection_methods = [
+                    'RAYBOX' if can_use_box_projection(depth_tiles[i*6:(i+1)*6])
+                    else 'DEPTH_MARCH' for i in range(len(sources))]
+                if 'DEPTH_MARCH' in projection_methods:
+                    depth_image = make_atlas(depth_tiles, resolution, data=True)
             if not single:
                 material = make_material(image)
             for index, source in enumerate(sources):
                 if single:
-                    proxy = make_volumetric_proxy(source, frames[index], image,
+                    proxy = make_volumetric_proxy(source, frames[index], image, depth_image,
                                                   index, len(sources), resolution,
-                                                  context.scene.camera)
+                                                  context.scene.camera,
+                                                  projection_methods[index],
+                                                  settings.depth_steps)
                 else:
                     proxy = make_proxy(source, frames[index], material,
                                        index, len(sources), resolution)
@@ -167,6 +180,8 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
                     _remove_proxy(proxy)
             if material is not None and material.name in bpy.data.materials:
                 bpy.data.materials.remove(material)
+            if depth_image is not None and depth_image.name in bpy.data.images:
+                bpy.data.images.remove(depth_image)
             if image is not None and image.name in bpy.data.images:
                 bpy.data.images.remove(image)
             for source in sources:

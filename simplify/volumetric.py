@@ -51,8 +51,8 @@ def _voperation(nodes, links, operation, a, b=None):
     return node.outputs[0]
 
 
-def make_volumetric_material(image, anchor, source_rotation, source_index,
-                             source_count, resolution):
+def make_volumetric_material(image, depth_image, anchor, source_rotation, source_index,
+                             source_count, resolution, projection_method, depth_steps):
     """Produce six-face virtual box intersection and single color/alpha lookup.
 
     P := source-frame fragment position (Object from anchor); incoming :=
@@ -117,70 +117,160 @@ def make_volumetric_material(image, anchor, source_rotation, source_index,
         valid = f('GREATER_THAN', leave, f('ADD', enter, 1e-6),
                   label='Cube slab interval not empty')
 
-        # First face is the axis with the largest near t. On ties, X then Y.
-        choose_x = f('MULTIPLY',
-                     f('GREATER_THAN', near[0], f('SUBTRACT', near[1], 1e-6)),
-                     f('GREATER_THAN', near[0], f('SUBTRACT', near[2], 1e-6)))
-        choose_y = f('MULTIPLY', f('SUBTRACT', 1.0, choose_x),
-                     f('GREATER_THAN', near[1], f('SUBTRACT', near[2], 1e-6)))
-        choose_z = f('SUBTRACT', f('SUBTRACT', 1.0, choose_x), choose_y)
+        if projection_method == 'RAYBOX':
+            # First face is the axis with the largest near t. On ties, X then Y.
+            choose_x = f('MULTIPLY',
+                         f('GREATER_THAN', near[0], f('SUBTRACT', near[1], 1e-6)),
+                         f('GREATER_THAN', near[0], f('SUBTRACT', near[2], 1e-6)))
+            choose_y = f('MULTIPLY', f('SUBTRACT', 1.0, choose_x),
+                         f('GREATER_THAN', near[1], f('SUBTRACT', near[2], 1e-6)))
+            choose_z = f('SUBTRACT', f('SUBTRACT', 1.0, choose_x), choose_y)
 
-        # Hit = P + enter * direction in source-space normalized cube units.
-        scaled = nodes.new('ShaderNodeVectorMath')
-        scaled.operation = 'SCALE'
-        links.new(direction.outputs['Vector'], scaled.inputs[0])
-        links.new(enter, scaled.inputs[3])
-        hit = _voperation(nodes, links, 'ADD', texcoords.outputs['Object'],
-                          scaled.outputs[0])
-        h = nodes.new('ShaderNodeSeparateXYZ')
-        links.new(hit, h.inputs['Vector'])
-        x, y, z = (h.outputs[axis] for axis in 'XYZ')
+            # Hit = P + enter * direction in source-space normalized cube units.
+            scaled = nodes.new('ShaderNodeVectorMath')
+            scaled.operation = 'SCALE'
+            links.new(direction.outputs['Vector'], scaled.inputs[0])
+            links.new(enter, scaled.inputs[3])
+            hit = _voperation(nodes, links, 'ADD', texcoords.outputs['Object'],
+                              scaled.outputs[0])
+            h = nodes.new('ShaderNodeSeparateXYZ')
+            links.new(hit, h.inputs['Vector'])
+            x, y, z = (h.outputs[axis] for axis in 'XYZ')
 
-        # Coordinates consistent with projection.FACE_BASIS and capture axes:
-        # X: u=.5+sign(dx)*z, v=.5+y
-        # Y: u=.5+x, v=.5+sign(dy)*z
-        # Z: u=.5-sign(dz)*x, v=.5+y
-        projected_u = f('ADD', 0.5,
-            f('ADD',
-                f('MULTIPLY', choose_x, f('MULTIPLY', signed_dir[0], z)),
-                f('SUBTRACT',
-                    f('MULTIPLY', choose_y, x),
-                    f('MULTIPLY', choose_z, f('MULTIPLY', signed_dir[2], x)))))
-        projected_v = f('ADD', 0.5,
-            f('ADD',
-                f('MULTIPLY', f('ADD', choose_x, choose_z), y),
-                f('MULTIPLY', choose_y, f('MULTIPLY', signed_dir[1], z))))
+            # Coordinates consistent with projection.FACE_BASIS and capture axes:
+            # X: u=.5+sign(dx)*z, v=.5+y
+            # Y: u=.5+x, v=.5+sign(dy)*z
+            # Z: u=.5-sign(dz)*x, v=.5+y
+            projected_u = f('ADD', 0.5,
+                f('ADD',
+                    f('MULTIPLY', choose_x, f('MULTIPLY', signed_dir[0], z)),
+                    f('SUBTRACT',
+                        f('MULTIPLY', choose_y, x),
+                        f('MULTIPLY', choose_z, f('MULTIPLY', signed_dir[2], x)))))
+            projected_v = f('ADD', 0.5,
+                f('ADD',
+                    f('MULTIPLY', f('ADD', choose_x, choose_z), y),
+                    f('MULTIPLY', choose_y, f('MULTIPLY', signed_dir[1], z))))
 
-        # Face indices fixed: POS_X 0, NEG_X 1, POS_Y 2, NEG_Y 3,
-        #                     POS_Z 4, NEG_Z 5.
-        chosen_face = f('ADD',
-            f('ADD',
-                f('MULTIPLY', choose_x, signed_positive[0]),
-                f('MULTIPLY', choose_y, f('ADD', 2, signed_positive[1]))),
-            f('MULTIPLY', choose_z, f('ADD', 4, signed_positive[2])))
-        tile = f('ADD', source_index * 6, chosen_face)
-        columns, rows = atlas_grid(source_count * 6, resolution)
-        tile_col = f('MODULO', tile, float(columns))
-        tile_row = f('FLOOR', f('DIVIDE', tile, float(columns)))
-        inset = 0.5 / resolution
-        width = 1.0 - 2.0 * inset
-        atlas_u = f('DIVIDE', f('ADD', tile_col,
-                           f('ADD', inset, f('MULTIPLY', projected_u, width))),
-                    float(columns))
-        atlas_v = f('DIVIDE', f('ADD', tile_row,
-                           f('ADD', inset, f('MULTIPLY', projected_v, width))),
-                    float(rows))
-        uv = nodes.new('ShaderNodeCombineXYZ')
-        links.new(atlas_u, uv.inputs['X'])
-        links.new(atlas_v, uv.inputs['Y'])
+            # Face indices fixed: POS_X 0, NEG_X 1, POS_Y 2, NEG_Y 3,
+            #                     POS_Z 4, NEG_Z 5.
+            chosen_face = f('ADD',
+                f('ADD',
+                    f('MULTIPLY', choose_x, signed_positive[0]),
+                    f('MULTIPLY', choose_y, f('ADD', 2, signed_positive[1]))),
+                f('MULTIPLY', choose_z, f('ADD', 4, signed_positive[2])))
+            tile = f('ADD', source_index * 6, chosen_face)
+            columns, rows = atlas_grid(source_count * 6, resolution)
+            tile_col = f('MODULO', tile, float(columns))
+            tile_row = f('FLOOR', f('DIVIDE', tile, float(columns)))
+            inset = 0.5 / resolution
+            width = 1.0 - 2.0 * inset
+            atlas_u = f('DIVIDE', f('ADD', tile_col,
+                               f('ADD', inset, f('MULTIPLY', projected_u, width))),
+                        float(columns))
+            atlas_v = f('DIVIDE', f('ADD', tile_row,
+                               f('ADD', inset, f('MULTIPLY', projected_v, width))),
+                        float(rows))
+            uv = nodes.new('ShaderNodeCombineXYZ')
+            links.new(atlas_u, uv.inputs['X'])
+            links.new(atlas_v, uv.inputs['Y'])
 
-        image_node = nodes.new('ShaderNodeTexImage')
-        image_node.image = image
-        image_node.interpolation = 'Linear'
-        image_node.extension = 'CLIP'
-        image_node.label = 'ONE color/alpha atlas lookup for six candidate faces'
-        links.new(uv.outputs['Vector'], image_node.inputs['Vector'])
+            image_node = nodes.new('ShaderNodeTexImage')
+            image_node.image = image
+            image_node.interpolation = 'Linear'
+            image_node.extension = 'CLIP'
+            image_node.label = 'ONE color/alpha atlas lookup for six candidate faces'
+            links.new(uv.outputs['Vector'], image_node.inputs['Vector'])
 
+        elif projection_method == 'DEPTH_MARCH':
+            # The constrained quad's world normal chooses ONE source-facing face;
+            # using per-pixel Incoming for choice duplicated curved silhouettes.
+            rot_norm=nodes.new('ShaderNodeVectorRotate')
+            rot_norm.rotation_type='EULER_XYZ'
+            rot_norm.inputs['Rotation'].default_value=source_rotation.inverted().to_euler()
+            links.new(geom.outputs['Normal'],rot_norm.inputs['Vector'])
+            n=nodes.new('ShaderNodeSeparateXYZ')
+            links.new(rot_norm.outputs['Vector'],n.inputs['Vector'])
+            nx,ny,nz=(n.outputs[k] for k in 'XYZ')
+            ax,ay,az=(f('ABSOLUTE',v) for v in (nx,ny,nz))
+            cx=f('MULTIPLY',f('GREATER_THAN',ax,f('SUBTRACT',ay,1e-5)),f('GREATER_THAN',ax,f('SUBTRACT',az,1e-5)))
+            cy=f('MULTIPLY',f('SUBTRACT',1,cx),f('GREATER_THAN',ay,f('SUBTRACT',az,1e-5)))
+            cz=f('SUBTRACT',f('SUBTRACT',1,cx),cy)
+            sx,sy,sz=(f('SIGN',f('ADD',n,1e-7)) for n in (nx,ny,nz))
+            face_idx=f('ADD',f('ADD',f('MULTIPLY',cx,f('LESS_THAN',nx,0)),
+                f('MULTIPLY',cy,f('ADD',2,f('LESS_THAN',ny,0)))),
+                f('MULTIPLY',cz,f('ADD',4,f('LESS_THAN',nz,0))))
+            tile=f('ADD',source_index*6,face_idx)
+            columns,rows=atlas_grid(source_count*6,resolution)
+            tile_col=f('MODULO',tile,float(columns))
+            tile_row=f('FLOOR',f('DIVIDE',tile,float(columns)))
+            inset=.5/resolution
+            width=1.0-2.0*inset
+            
+            def packed_uv(uu,vv):
+                pu=f('DIVIDE',f('ADD',tile_col,f('ADD',inset,f('MULTIPLY',uu,width))),float(columns))
+                pv=f('DIVIDE',f('ADD',tile_row,f('ADD',inset,f('MULTIPLY',vv,width))),float(rows))
+                out=nodes.new('ShaderNodeCombineXYZ')
+                links.new(pu,out.inputs['X']);links.new(pv,out.inputs['Y'])
+                return out.outputs['Vector']
+            
+            pa=f('ADD',f('ADD',f('MULTIPLY',cx,p.outputs['X']),f('MULTIPLY',cy,p.outputs['Y'])),
+                      f('MULTIPLY',cz,p.outputs['Z']))
+            da=f('ADD',f('ADD',f('MULTIPLY',cx,d.outputs['X']),f('MULTIPLY',cy,d.outputs['Y'])),
+                      f('MULTIPLY',cz,d.outputs['Z']))
+            sgn=f('ADD',f('ADD',f('MULTIPLY',cx,sx),f('MULTIPLY',cy,sy)),f('MULTIPLY',cz,sz))
+            
+            def projected_uv(t):
+                scale=nodes.new('ShaderNodeVectorMath')
+                scale.operation='SCALE'
+                links.new(direction.outputs['Vector'],scale.inputs[0])
+                links.new(t,scale.inputs[3])
+                pos=_voperation(nodes,links,'ADD',texcoords.outputs['Object'],scale.outputs[0])
+                split=nodes.new('ShaderNodeSeparateXYZ')
+                links.new(pos,split.inputs['Vector'])
+                x,y,z=(split.outputs[k] for k in 'XYZ')
+                uu=f('ADD',.5,f('ADD',f('ADD',
+                   f('MULTIPLY',cx,f('MULTIPLY',-1,f('MULTIPLY',sx,z))),
+                   f('MULTIPLY',cy,x)),f('MULTIPLY',cz,f('MULTIPLY',sz,x))))
+                vv=f('ADD',.5,f('ADD',f('MULTIPLY',f('ADD',cx,cz),y),
+                   f('MULTIPLY',cy,f('MULTIPLY',-1,f('MULTIPLY',sy,z)))))
+                return uu,vv
+            
+            # First-hit search against orthographic source depth.
+            # High-sampling experimental POC, not the optimized original shader.
+            span=f('SUBTRACT',leave,enter)
+            seen=0.0
+            first_t=0.0
+            for iteration in range(depth_steps+1):
+                t=f('ADD',enter,f('MULTIPLY',span,float(iteration)/depth_steps))
+                uu,vv=projected_uv(t)
+                sampler=nodes.new('ShaderNodeTexImage')
+                sampler.image=depth_image
+                sampler.interpolation='Linear'
+                sampler.extension='CLIP'
+                sampler.label='Geometric depth %02d' % iteration
+                links.new(packed_uv(uu,vv),sampler.inputs['Vector'])
+                rgb=nodes.new('ShaderNodeSeparateRGB')
+                links.new(sampler.outputs['Color'],rgb.inputs['Image'])
+                current=f('SUBTRACT',.5,f('MULTIPLY',sgn,f('ADD',pa,f('MULTIPLY',t,da))))
+                reached=f('GREATER_THAN',current,f('SUBTRACT',rgb.outputs['R'],.007))
+                inside=f('MULTIPLY',
+                         f('MULTIPLY',f('GREATER_THAN',uu,0),f('LESS_THAN',uu,1)),
+                         f('MULTIPLY',f('GREATER_THAN',vv,0),f('LESS_THAN',vv,1)))
+                candidate=f('MULTIPLY',sampler.outputs['Alpha'],f('MULTIPLY',reached,inside))
+                take=f('MULTIPLY',f('SUBTRACT',1.0,seen),candidate)
+                first_t=f('ADD',first_t,f('MULTIPLY',take,t))
+                seen=f('ADD',seen,take)
+            uu,vv=projected_uv(first_t)
+            valid=f('MULTIPLY',valid,seen)
+            image_node=nodes.new('ShaderNodeTexImage')
+            image_node.image=image
+            image_node.interpolation='Linear'
+            image_node.extension='CLIP'
+            image_node.label='Depth-adjusted color atlas lookup'
+            links.new(packed_uv(uu,vv),image_node.inputs['Vector'])
+        else:
+            raise ValueError('Unsupported projection method')
         # Captures currently store illuminated EEVEE beauty colors, not separate
         # albedo/PBR channels. Re-lighting through Principled double-darkens.
         # Use unlit emission until semantic PBR capture is implemented.
@@ -196,14 +286,15 @@ def make_volumetric_material(image, anchor, source_rotation, source_index,
         output = nodes.new('ShaderNodeOutputMaterial')
         links.new(mixed.outputs[0], output.inputs['Surface'])
         material['simplify_mode'] = 'SINGLE_RAYBOX_POC'
+        material['simplify_projection_method'] = projection_method
         return material
     except Exception:
         bpy.data.materials.remove(material)
         raise
 
 
-def make_volumetric_proxy(source, frame, image, source_index, source_count,
-                          resolution, camera):
+def make_volumetric_proxy(source, frame, image, depth_image, source_index, source_count,
+                          resolution, camera, projection_method, depth_steps):
     """Return a camera-facing single quad with independent capture-frame empty."""
     center, side, rotation = frame
     matrix = Matrix.Translation(center) @ rotation.to_matrix().to_4x4()
@@ -222,8 +313,9 @@ def make_volumetric_proxy(source, frame, image, source_index, source_count,
         anchor.hide_render = True
         anchor.hide_set(True)
 
-        material = make_volumetric_material(image, anchor, rotation,
-                                            source_index, source_count, resolution)
+        material = make_volumetric_material(image, depth_image, anchor, rotation,
+                                            source_index, source_count, resolution,
+                                            projection_method, depth_steps)
         mesh = bpy.data.meshes.new('Simplify_SinglePlane_' + source.name)
         # Full side >= sqrt(3)*cuboid width so all corner rays may intersect.
         mesh.from_pydata([(-1, -1, 0), (1, -1, 0),
@@ -240,7 +332,8 @@ def make_volumetric_proxy(source, frame, image, source_index, source_count,
         proxy['simplify_anchor'] = anchor.name
         proxy['simplify_source'] = source.name
         proxy['simplify_kind'] = 'SINGLE_RAYBOX_POC'
-        proxy['simplify_version'] = '0.2.0'
+        proxy['simplify_projection_method'] = projection_method
+        proxy['simplify_version'] = '0.3.0'
         return proxy
     except Exception:
         if proxy is not None:

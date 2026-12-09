@@ -80,3 +80,10 @@ The first core attempt is now in `simplify/volumetric.py`. **It is not validated
 **P0 limitations still blocking release:** no actual runtime/render test, perspective ray-box intersection rather than raycast-derived surface depth, no per-object material sharing after billboard rotation, source camera locked at generation, no proof of robust proxy alpha/shadow at oblique angles. Bforartists 3.5.1 shader node socket and render behavior remain unverified. Keep PR **DRAFT**.
 
 **Next validation gate:** run `scripts/smoke_bpy.py` in actual 3.5.1 and inspect generated shader/output from six orthogonal directions plus diagonal angles. Do not equate passing math tests with a verified P0 shader. Once node-graph parity is demonstrated, implement evaluated-source bounds, depth maps and materially correct PBR passes.
+
+
+## v0.3.0 – BVH-depth hybrid proof of concept
+
+Single-plane now uses a conservative source classifier: if all six first-hit geometric depth tiles lie on the virtual bounding-cube surface with full occupancy, use the low-cost ray-box mapping. For other meshes generate six independent BVH first-hit depth tiles (evaluated geometry, object-space raycasting) and pack them into a second linear/non-color PNG atlas. A camera-facing quad then projects perspective rays into the source frame, selects the dominant source-facing orthographic depth field and marches 8 configurable steps, sampling the first covered depth before sampling beauty color. The two-source test validates separate shader strategies sharing one color atlas and correct Restore resource cleanup.
+
+This is slower, sampled and not the original multi-plane low-sample shader. 8 steps currently cause 9 geometric-depth texture samples and one color lookup; alpha-masked foliage, concavities, materials/PBR and view-transition popping remain unresolved. It is an intermediate fidelity benchmark, not a finished rendering architecture.

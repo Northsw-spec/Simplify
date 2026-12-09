@@ -25,6 +25,9 @@ class SIMPLIFY_PG_settings(bpy.types.PropertyGroup):
         description='Samples used for each orthographic capture',
         default=32, min=8, max=128,
     )
+    depth_steps: IntProperty(name='Depth Trace Steps',
+        description='Samples along the ray for non-box-like sources (higher is slower)',
+        default=8, min=4, max=24)
 
 
 class SIMPLIFY_PT_main(bpy.types.Panel):
@@ -42,6 +45,8 @@ class SIMPLIFY_PT_main(bpy.types.Panel):
         column.prop(settings, 'geometry_mode')
         column.prop(settings, 'tile_resolution')
         column.prop(settings, 'render_samples')
+        if settings.geometry_mode == 'SINGLE':
+            column.prop(settings, 'depth_steps')
         column.separator()
         column.operator('simplify.generate', icon='RENDER_RESULT')
         column.operator('simplify.join', icon='AUTOMERGE_ON')
@@ -49,7 +54,7 @@ class SIMPLIFY_PT_main(bpy.types.Panel):
         layout.separator()
         if settings.geometry_mode == 'SINGLE':
             layout.label(text='Single plane: camera required', icon='INFO')
-            layout.label(text='Requires 3.5.1 visual validation')
+            layout.label(text='Depth POC: expensive, not final PBR')
         else:
             layout.label(text='3 intersecting cards (baseline)', icon='INFO')
         layout.label(text='Single-plane parallax / PBR planned')
