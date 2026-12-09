@@ -1,6 +1,6 @@
 # Simplify — experimental impostor add-on for Bforartists 3.5.1
 
-**Status: v0.2.0 development prototype, NOT validated in Bforartists 3.5.1, and NOT an identical reimplementation of Imposter Cards: Nacho Time.**
+**Status: v0.2.1 development prototype; cube smoke and visual tests pass in user-supplied Bforartists 3.5.1 AppImage, but many production requirements remain UNVERIFIED. This is NOT an identical reimplementation of Imposter Cards: Nacho Time.**
 
 Simplify generates six orthographic Eevee captures per source object and packs them into one shared RGBA atlas. Two **experimental** impostor variants are available:
 
@@ -13,7 +13,7 @@ Simplify generates six orthographic Eevee captures per source object and packs t
 
 ## Target and governance
 
-- **Bforartists 3.5.1**, built on **Blender 3.5.1**, with traditional `bpy` add-on registration.
+- **Bforartists 3.5.1 AppImage** (provided by user), reporting its internal `bpy.app.version_string` as **Blender 3.6.0 Alpha** (`b9ff5ae304ae`, May 9 2023). Traditional `bpy` add-on registration is used. Do not equate the Bforartists distribution version with its internal Blender API version.
 - Product requirements: [`STYRDOKUMENT.md`](STYRDOKUMENT.md) in `main`.
 - Agent instructions: [`MASTERPROMPT.md`](MASTERPROMPT.md) and [`AGENTS.md`](AGENTS.md) in `main`.
 - Target Blender API: https://docs.blender.org/api/3.5/
@@ -33,15 +33,15 @@ Simplify generates six orthographic Eevee captures per source object and packs t
 - Independent six-face camera orientations and six orthographic color/alpha captures (original model requires no UV maps).
 - Shared texture atlas: many objects share one packed atlas **image**, though single-card shader currently requires a separate material per source. **One atlas is not a promise of one draw call.**
 - Single-plane experimental perspective ray/slab intersection of a normalized virtual cube, nearest-face selection, one atlas image-texture node per source material.
-- Three-card baseline retaining one shared material per batch; alpha-tested Principled BSDF.
+- Three-card baseline retaining one shared material per batch; alpha-tested Principled BSDF; the single-card mode uses an emission/transparent mix for unlit captures.
 - Non-destructive source hiding, persistent source UUID resolution on restore, same-atlas baseline joining, owned-resource cleanup.
-- Pure-Python projection, identity and atlas tests plus `scripts/smoke_bpy.py` integration test prepared for real Bforartists 3.5.1.
+- Pure-Python projection, identity and atlas tests plus `scripts/smoke_bpy.py` integration test now exercised in the user-supplied AppImage.
 
 ## Critical omissions and known risks
 
-- **P0 shader visual results have not been tested** in the actual target app. Node-socket/API details, camera basis/orientation, alpha clipping and projection must be verified there; code may still fail at runtime.
+- **P0 shader was tested in the supplied AppImage**, using a six-color cube from four camera angles. Viewer-ray direction and double lighting bugs were fixed. There are still edge/alpha artifacts and perspective differences; complex materials and scenes remain unverified.
 - Single-card mode is a **ray/AABB projection** of orthographic source images, not the original's verified depth-sorted or multi-slice volumetric algorithm; concavities, silhouette, intersections and occlusion can differ.
-- Captures are baked from lit Eevee beauty images. Base color (unlit albedo), normal/roughness/metallic, emission, AO, depth and true PBR reconstruction are not implemented. Existing lighting can be double counted.
+- Captures are baked from lit Eevee beauty images. Base color (unlit albedo), normal/roughness/metallic, emission, AO, depth and true PBR reconstruction are not implemented. Single-card now uses unlit emission to avoid double-lighting its captured beauty texture; the tri-card baseline still uses a lit Principled BSDF. Neither reconstructs original PBR.
 - Capture bounds use the object bound box, not a fully evaluated bounds/raycast analysis. Geometry nodes, extreme modifiers, instanced collections and skewed transforms are not reliably covered.
 - Single-card camera-target reference is fixed to the scene camera at generation. Joining such instances currently would break source coordinate references, so join is disabled for this mode.
 - No depth editor, multi-slice, dynamic LOD, proportional atlas rectangle packing, shader-quality profiles, cancellation/progress, Godot/Unity/UPBGE export or pixel-level equivalence testing yet.
@@ -55,13 +55,17 @@ python -m compileall -q simplify tests scripts
 python -m unittest discover -s tests -v
 python scripts/package.py
 # Must be executed with an actual, installed Bforartists 3.5.1:
-bforartists -b --python scripts/smoke_bpy.py
+bforartists -b --python-exit-code 1 --python scripts/smoke_bpy.py
 ```
 
-GitHub Actions runs syntax, *pure-Python* unit tests and packaging. It does **not** execute Blender/Bforartists. The smoke script is provided but **has not been executed** in the current authoring environment. See [`docs/TEST_STATUS.md`](docs/TEST_STATUS.md) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for what is and is not verified.
+GitHub Actions runs syntax, *pure-Python* unit tests and packaging. It does **not** execute Blender/Bforartists. The smoke script **has passed** in the supplied Bforartists AppImage after correcting its API-version guard and removed-object assertion. Two-source join/restore and save/reopen also passed. All other acceptance gates remain separately tracked. See [`docs/TEST_STATUS.md`](docs/TEST_STATUS.md) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for what is and is not verified.
 
 ## Implementation provenance and license
 
 The approach is independently derived from the user's supplied BCON26 talk/transcript and official public API documentation. The full production shader source of Imposter Cards was not supplied or reconstructed. No assertion of algorithmic identity or performance parity is made.
 
 Licensed **GPL-3.0-or-later**, see [`LICENSE`](LICENSE).
+
+## Runtime validation in the supplied AppImage (2026-12-09)
+
+The Bforartists 3.5.1 AppImage supplied by the user **ran successfully** with surfaceless EGL. Its internal Blender API version reports **3.6.0 Alpha**, not 3.5.x. Both geometry modes passed generation/restore smoke tests. A two-source three-card join and restore passed with no remaining owned atlas; a saved single-card .blend reopened without the add-on and reproduced the same pixels. Four-view EEVEE comparison against a labeled six-face cube identified and fixed reversed view rays and double lighting. Some edge/alpha and perspective differences remain. Full PBR, multi-slice, real GUI testing, stress and GPU benchmarking are **not verified**. See [docs/TEST_STATUS.md](docs/TEST_STATUS.md).

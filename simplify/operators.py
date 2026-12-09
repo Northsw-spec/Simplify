@@ -248,6 +248,9 @@ class SIMPLIFY_OT_join(bpy.types.Operator):
                 return {'CANCELLED'}
             sources.extend(obj.name for obj in originals)
             source_uids.extend(obj.get(SOURCE_UID, '') for obj in originals)
+        # bpy.ops.object.join can leave zero-user source meshes behind.
+        # Their material slots keep a shared atlas alive after restore.
+        original_proxy_meshes = [obj.data for obj in proxies]
         context.view_layer.objects.active = proxies[0]
         try:
             bpy.ops.object.join()
@@ -255,6 +258,9 @@ class SIMPLIFY_OT_join(bpy.types.Operator):
             self.report({'ERROR'}, str(exc))
             return {'CANCELLED'}
         joined = context.view_layer.objects.active
+        for old_mesh in original_proxy_meshes:
+            if old_mesh != joined.data and old_mesh.users == 0:
+                bpy.data.meshes.remove(old_mesh)
         joined['simplify_sources_json'] = json.dumps(sources)
         joined['simplify_source_uids_json'] = json.dumps(source_uids)
         for name in sources:

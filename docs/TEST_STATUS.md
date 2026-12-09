@@ -1,26 +1,44 @@
-# Validation status – Simplify development v0.2.0
+# Validation status – Simplify development v0.2.1
 
-The following reports are per stage, not promises of a finished addon. The target host **Bforartists 3.5.1 is not installed in the current authoring environment.**
+**Date:** 2026-12-09. **Source:** user-supplied `Bforartists-3.5.1.AppImage`, x86_64 Linux. Extracted via `--appimage-extract` because FUSE was unavailable; launched `squashfs-root/AppRun` in background with surfaceless EGL (software rendering, no GPU performance claim).
+
+**Critical environment fact:** This specific Bforartists 3.5.1 AppImage reports `bpy.app.version_string = "3.6.0 Alpha"`, Blender Git hash `b9ff5ae304ae`, build date `2023-05-09`. The app distribution version and embedded Blender API version **are not the same label**. Only this provided binary has been verified.
 
 | Gate | Test | Environment | Current result |
 |---|---|---|---|
-| T0 | `python -m compileall -q simplify tests scripts` | Python 3.13 (pure syntax only) | PASS locally |
-| T0 | `python -m unittest discover -s tests -v` | Python 3.13, no `bpy` | PASS locally: 18 tests |
-| T0 | 5,000 random ray directions, node-equivalent formula vs independent ray/AABB | Python 3.13 | PASS locally |
-| T0 | ZIP packaging via `python scripts/package.py` | Python 3.13 | PASS locally |
-| T1 | `bforartists -b --python scripts/smoke_bpy.py` | Actual Bforartists 3.5.1 | **NOT RUN** |
-| T1 | Real Blender `bpy` node material construction / alpha / packed atlas | Actual Bforartists 3.5.1 | **NOT RUN** |
-| T2 | Orbiting camera, six-view orthographic atlas orientation, silhouette/PBR comparison | Actual Bforartists 3.5.1 | **NOT RUN** |
-| T3 | Fault injection, repeated render/restore, rename/duplicate original, crash recovery | Actual Bforartists 3.5.1 | **NOT RUN** |
-| T4 | Draw-call/CPU/GPU/VRAM benchmarks and engine exports | Target apps | **NOT RUN** |
-| T5 | Reproducible A/B vs licensed original | Original addon, test fixtures | **NOT RUN** |
+| T0 | `python -m compileall` | Python 3.13 | **PASS** |
+| T0 | `unittest discover`: atlas, identifiers, ray-box/projection | Python 3.13 | **PASS 18/18** |
+| T1 | Background `scripts/smoke_bpy.py`: generate/restore in Tri and Single, pack image, source renamed | Supplied Bforartists AppImage, surfaceless EGL | **PASS** after two test-script fixes (internal version and accessing removed proxy RNA) |
+| T1 | Two separate sources, shared atlas/material; Join→Restore; check no owned image leak | Supplied Bforartists AppImage | **PASS** after cleaning leftover zero-user meshes |
+| T1 | Save and reopen a generated single-plane `.blend` with add-on disabled and render unchanged | Supplied Bforartists AppImage | **PASS**, reopened image difference: max 0, mean 0 over RGBA |
+| T2 | Six-face color-coded emissive cube with four orbit views: reference vs Single | EEVEE, 360×360, 8 capture samples, 16 scene samples, white composite, software EGL | **PARTIAL**: face orientation fixed, visible edges/alpha artifacts remain |
+| T2 | Mean absolute difference over composite RGB pixels (0–255) | Diagonal/reverse/above/side | **3.82 / 5.11 / 2.27 / 1.87** after reversing Incoming ray and using unlit beauty shader |
+| T2 | Transparent foliage, concave mesh, nonuniform scaling, close-up | Target environment | **NOT RUN** |
+| T3 | Cancellation, injected failures, many-object stress, GUI interactions | Target environment | **NOT RUN** |
+| T4 | GPU/VRAM/draw call benchmarks, engine exports | Target engines/hardware | **NOT RUN** |
+| T5 | Pixel-exact parity with original Nacho Time add-on | Licensed original reference | **NOT RUN** |
+
+## Bugs reproduced and fixed in this PR
+1. The Blender Geometry node's Incoming vector points toward the viewer in this renderer, while our slab algorithm expected camera-to-fragment direction. The code used the opposite cube faces; insert a vector `SCALE -1` before local rotation.
+2. Capturing a lit EEVEE beauty image, then shading the captured color with Principled BSDF caused a second lighting pass, visibly darkening the impostor. The Single prototype now uses **Emission + Transparent Mix** to present captured beauty. Real normal/PBR passes remain unimplemented.
+3. `Join` retained a zero-user original mesh with a material slot, preventing the owned material/atlas from being freed during Restore. Remove only zero-user meshes discarded by that specific Join operation.
+4. Integration smoke test assumed the Bforartists distribution version equals `bpy.app.version[:2]`, and later read `proxy.name` after deleting the proxy. The guard now accepts the observed embedded 3.6-Alpha API, and the name is saved before Restore.
+5. The CLI may return exit status 0 even after Python traceback unless `--python-exit-code 1` is used. Include this flag in all runtime test commands.
+
+## Remaining critical limitations
+- The single-card shader intersects a **virtual cube**, not the source's full depth field; even for a cube its silhouette and near-edge sampling can show visible white seams and perspective deviations.
+- The captured image is an EEVEE **beauty** render, not unlit albedo. Emission avoids double-lighting but provides no correct PBR/shadows/reflections.
+- Camera constraint references the camera chosen at generation. Source bounds are approximated from original local bounding box, not reliable for every modifier/instance.
+- Full install/uninstall GUI manual test, negative/oblique scaling, depth editor, multi-slice, auto LOD, exports and representative asset benchmarks remain untested or unimplemented.
+- Software EGL tests **cannot** support GPU performance claims.
 
 ## Reproduction
+```bash
+# From the repository root; replace binary with extracted AppImage AppRun path:
+APP=/path/to/squashfs-root/AppRun
+python -m unittest discover -s tests -v
+"$APP" -b --factory-startup --python-exit-code 1 --python scripts/smoke_bpy.py
+# Check for exact marker SIMPLIFY_SMOKE_OK and absence of traceback.
+```
 
-1. Install Bforartists **3.5.1** on Linux; ensure `bforartists` command is in `PATH` or substitute absolute executable path.
-2. In the repository root, run `bforartists -b --python scripts/smoke_bpy.py`.
-3. Verify output contains `SIMPLIFY_SMOKE_OK`, and no unexpected errors or leaked Simplify anchor/atlas data.
-4. Next render separate original/proxy objects from all 6 axes and four diagonal angles, with color-coded UV source sides; compare alpha, orientation, shadow and per-pixel image differences.
-5. If any node property, material output, baked image or constraint behaves differently, record exact exception/stack trace, version and scene before changing code.
-
-This test status must be refreshed when real evidence changes. No merge or release on T0-only evidence.
+A passing smoke test **does not** satisfy the full project Definition of Done. Do not merge this draft as a complete release.

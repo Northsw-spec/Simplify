@@ -81,7 +81,13 @@ def make_volumetric_material(image, anchor, source_rotation, source_index,
         rotate = nodes.new('ShaderNodeVectorRotate')
         rotate.rotation_type = 'EULER_XYZ'
         rotate.inputs['Rotation'].default_value = source_rotation.inverted().to_euler()
-        links.new(geom.outputs['Incoming'], rotate.inputs['Vector'])
+        # Geometry Incoming points towards the viewer in this Bforartists AppImage.
+        # The slab intersection expects a camera-to-surface ray, so reverse it.
+        incoming_ray = nodes.new('ShaderNodeVectorMath')
+        incoming_ray.operation = 'SCALE'
+        links.new(geom.outputs['Incoming'], incoming_ray.inputs[0])
+        incoming_ray.inputs[3].default_value = -1.0
+        links.new(incoming_ray.outputs[0], rotate.inputs['Vector'])
         direction = nodes.new('ShaderNodeVectorMath')
         direction.operation = 'NORMALIZE'
         links.new(rotate.outputs['Vector'], direction.inputs[0])
@@ -175,13 +181,20 @@ def make_volumetric_material(image, anchor, source_rotation, source_index,
         image_node.label = 'ONE color/alpha atlas lookup for six candidate faces'
         links.new(uv.outputs['Vector'], image_node.inputs['Vector'])
 
-        shade = nodes.new('ShaderNodeBsdfPrincipled')
-        shade.inputs['Roughness'].default_value = 0.85
-        links.new(image_node.outputs['Color'], shade.inputs['Base Color'])
-        links.new(f('MULTIPLY', image_node.outputs['Alpha'], valid),
-                  shade.inputs['Alpha'])
+        # Captures currently store illuminated EEVEE beauty colors, not separate
+        # albedo/PBR channels. Re-lighting through Principled double-darkens.
+        # Use unlit emission until semantic PBR capture is implemented.
+        emissive = nodes.new('ShaderNodeEmission')
+        emissive.label = 'Display captured beauty colors without re-lighting'
+        links.new(image_node.outputs['Color'], emissive.inputs['Color'])
+        transparent = nodes.new('ShaderNodeBsdfTransparent')
+        alpha = f('MULTIPLY', image_node.outputs['Alpha'], valid)
+        mixed = nodes.new('ShaderNodeMixShader')
+        links.new(alpha, mixed.inputs[0])
+        links.new(transparent.outputs['BSDF'], mixed.inputs[1])
+        links.new(emissive.outputs['Emission'], mixed.inputs[2])
         output = nodes.new('ShaderNodeOutputMaterial')
-        links.new(shade.outputs['BSDF'], output.inputs['Surface'])
+        links.new(mixed.outputs[0], output.inputs['Surface'])
         material['simplify_mode'] = 'SINGLE_RAYBOX_POC'
         return material
     except Exception:
