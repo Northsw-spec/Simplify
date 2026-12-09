@@ -6,8 +6,11 @@ on:
     paths:
       - .github/workflows/bfa351-eevee.yml
       - scripts/smoke_virtual_bfa.py
+      - scripts/smoke_orbit_billboard_bfa.py
       - scripts/qa_suzanne_eevee_bfa.py
       - simplify/orbit.py
+      - simplify/view_tracking.py
+      - simplify/__init__.py
       - simplify/operators.py
       - simplify/ui.py
       - simplify/virtual_planes_nodes.py
@@ -55,6 +58,13 @@ jobs:
           xvfb-run -a -s '-screen 0 1280x720x24' \
             "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
             --python scripts/smoke_virtual_bfa.py
+      - name: ORBIT P0 pole/roll/one-card EEVEE smoke (real shader)
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/smoke_orbit_billboard_bfa.py
       - name: Suzanne 7-angle orbit versus original geometry
         shell: bash
         run: |
