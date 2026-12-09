@@ -119,8 +119,7 @@ def capture_orbit_sources(context, sources, resolution, samples):
 
 
 def make_orbit_material(image, center, source_rotation,
-                        source_index, source_count, resolution, capture_span,
-                        capture_distance, capture_perspective):
+                        source_index, source_count, resolution, capture_span):
     """Interpolate four closest spherical capture tiles using ONE atlas.
 
     Adjacent captures are 10 degrees apart in azimuth and 22.5 in
@@ -132,9 +131,6 @@ def make_orbit_material(image, center, source_rotation,
     """
     if not math.isfinite(capture_span) or capture_span <= 0.0:
         raise ValueError('Capture span must be positive and finite')
-    if capture_perspective and (not math.isfinite(capture_distance) or
-                                capture_distance <= 0.001):
-        raise ValueError('Perspective capture requires a valid positive camera distance')
     material = bpy.data.materials.new('Simplify Orbit %03d' % source_index)
     try:
         material.use_nodes = True
@@ -249,24 +245,11 @@ def make_orbit_material(image, center, source_rotation,
                             f('MULTIPLY', sina, py))
             up_dot = f('SUBTRACT', f('MULTIPLY', cose, pz),
                        f('MULTIPLY', sine, horizontal))
-            # Captures are perspective views from source_center +
-            # outward*capture_distance (except ORTHO cameras).
-            # The old mapping used the orthographic projection of a
-            # view-facing card onto every captured image. This is wrong for
-            # any oblique neighbor where the card has nonzero depth relative
-            # to that capture camera. Pinhole projection requires:
-            #  u=.5+(dot(P,right)/span)/(1-dot(P,outward)/distance)
-            # P here is a point in the ORIGINAL source coordinate frame.
-            if capture_perspective:
-                outward_dot = f('ADD', f('MULTIPLY', cose, horizontal),
-                                f('MULTIPLY', sine, pz))
-                depth_fraction = f('MULTIPLY', outward_dot,
-                                   capture_span / capture_distance)
-                denominator = f('MAXIMUM', .001,
-                                f('SUBTRACT', 1.0, depth_fraction))
-                perspective_factor = f('DIVIDE', 1.0, denominator)
-                right_dot = f('MULTIPLY', right_dot, perspective_factor)
-                up_dot = f('MULTIPLY', up_dot, perspective_factor)
+            # Empirical BFA EEVEE A/B: perspective-correct projection of the
+            # *card's hypothetical point* makes Suzanne worse without real
+            # 3D correspondence (40 deg: IoU .98957 vs .99174).
+            # Keep the more accurate measured screen-plane approximation
+            # until baked surface positions permit depth-aware reprojection.
             raw_u = f('ADD', .5, right_dot)
             raw_v = f('ADD', .5, up_dot)
             # Feather the physical edges of the captured image instead
@@ -346,10 +329,8 @@ def make_orbit_material(image, center, source_rotation,
         material['simplify_projection_method'] = 'ORBIT'
         material['simplify_color_texture_nodes'] = 4
         material['simplify_orbit_views'] = VIEWS_PER_SOURCE
-        material['simplify_projection_revision'] = 'PERSPECTIVE_REPROJECT_4'
+        material['simplify_projection_revision'] = 'POLE_CANONICAL_REPROJECT_3'
         material['simplify_pole_captures_per_pole'] = 1
-        material['simplify_capture_perspective'] = bool(capture_perspective)
-        material['simplify_capture_distance'] = float(capture_distance)
         return material
     except Exception:
         bpy.data.materials.remove(material)

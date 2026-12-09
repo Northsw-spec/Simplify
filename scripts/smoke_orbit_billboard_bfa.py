@@ -75,9 +75,7 @@ assert len(proxy.data.polygons) == 1, 'Expected exactly one physical quad'
 assert not any(c.type == 'TRACK_TO' for c in proxy.constraints), (
     'ORBIT must not be constrained only to the scene camera')
 mat = proxy.active_material
-assert mat['simplify_projection_revision'] == 'PERSPECTIVE_REPROJECT_4'
-assert mat['simplify_capture_perspective'] is True
-assert mat['simplify_capture_distance'] > 0
+assert mat['simplify_projection_revision'] == 'POLE_CANONICAL_REPROJECT_3'
 assert mat['simplify_pole_captures_per_pole'] == 1
 for pole in (0, ELEVATION_COUNT - 1):
     canonical = orbit_basis(rotation, 0, pole)

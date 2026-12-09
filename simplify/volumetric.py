@@ -394,10 +394,8 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
 
         if projection_method == 'ORBIT':
             from .orbit import make_orbit_material
-            capture_distance = (camera.matrix_world.translation - center).length
             material = make_orbit_material(
-                image, center, rotation, source_index, source_count, resolution,
-                side, capture_distance, camera.data.type == 'PERSP')
+                image, center, rotation, source_index, source_count, resolution, side)
         elif projection_method == 'VIRTUAL3':
             from .virtual_planes_nodes import make_virtual_planes_material
             material = make_virtual_planes_material(

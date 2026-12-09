@@ -7,9 +7,11 @@ on:
       - .github/workflows/bfa351-eevee.yml
       - scripts/smoke_virtual_bfa.py
       - scripts/smoke_orbit_billboard_bfa.py
+      - scripts/smoke_orbit_positions_bfa.py
       - scripts/qa_suzanne_eevee_bfa.py
       - scripts/qa_orbit_p0_suzanne_bfa.py
       - simplify/orbit.py
+      - simplify/baked_correspondence.py
       - simplify/view_tracking.py
       - simplify/__init__.py
       - simplify/operators.py
@@ -66,6 +68,13 @@ jobs:
           xvfb-run -a -s '-screen 0 1280x720x24' \
             "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
             --python scripts/smoke_orbit_billboard_bfa.py
+      - name: Bake two Suzanne XYZ tiles in actual Bforartists (research foundation)
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/smoke_orbit_positions_bfa.py
       - name: Focused Suzanne ORBIT, bin/seam/pole geometry and fidelity diagnostics
         shell: bash
         run: |

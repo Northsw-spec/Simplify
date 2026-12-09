@@ -1,0 +1,40 @@
+# ORBIT P0 reconstruction research — 2026-12-09
+
+**Branch:** feature/bfa351-impostor-foundation; **PR #1** remains Draft. **No claim of achieved snap-free orbit.** The target is Bforartists 3.5.1 EEVEE before Cycles. The supplied AppImage filename says 3.5.1 but its internal runtime string reports **3.6.0 Alpha**; both that distinction and CI's exact official 3.5.1 binary must be retained in test evidence.
+
+## What was proven with real EEVEE
+
+All comparisons below are controlled local experiments with 256×256 Suzanne captures (55 mm lens, radius ~6.462, 8/16-sample EEVEE depending on experiment), rather than a passing test of the entire add-on. RGB MAE is measured on foreground pixels common to the original and proxy. The values come from saved output PNG comparisons.
+
+| Reference and reconstruction at 40° | Silhouette IoU | Foreground RGB MAE |
+|---|---:|---:|
+| One exact-view billboard, no interpolation (separate front-view experiment) | 0.99739 | 4.36 |
+| Two captures (35°, 45°), orthographic UV approximation | 0.99174 | 15.26 |
+| Same captures, projective correction of the **billboard plane** | 0.98957 | 16.75 |
+| Same captures, screen-aligned UV approximation | 0.98607 | 16.45 |
+| Same captures, **ground-truth mesh BVH intersection** at 40° and true 3D reprojected hits | **0.99781** | **2.91** |
+| Same captures, **baked 3D per-pixel source positions only** during display, iteratively inverse warped (CPU research, 5 iterations) | 0.98198 | **3.41** |
+
+The ground-truth BVH experiment is **not** a complete impostor because it still raycasts the original mesh at runtime. It is an upper-bound engineering oracle. The baked-XYZ variant never reads original geometry during reprojection and improves color correspondence substantially, but has **holes at occlusion/silhouette boundaries**; its IoU is below the unwarped baseline. These holes may introduce P0 snapping and must not be hidden.
+
+## Why perspective correction was reverted from ORBIT's default
+
+Pinhole projection is mathematically correct when given the true 3D surface point. It is **not** guaranteed to improve images when wrongly treating a billboard fragment as that surface point. At 40°, both IoU and RGB got worse in real target-renderer comparison. Therefore production ORBIT still uses the better A/B-measured approximate mapping while a new geometry-aware backend is developed.
+
+The pure no-bpy pinhole oracle in \`simplify/orbit_projection_reference.py\` and 12,000-point tests remain as future backend references, **not** a claim that the camera-only warp fixed appearance.
+
+## Architecture path for a genuinely smooth orbit
+
+1. **Keep one physical front-facing plane; never expose physical cross-card edges.**
+2. In preprocessing, bake the **first visible 3D source hit** for each perspective capture, into an RGBA floating-point position atlas using the existing source frame and deterministic bottom-left atlas layout. This is the new \`simplify/baked_correspondence.py\` foundation.
+3. At display time, use the atlas (not the original mesh) to iteratively invert the projection for a target pixel, then sample the neighboring beauty views at corresponding *surface points*. Interpolate continuously over azimuth/elevation including canonical polar captures.
+4. Address boundary holes, overlap, disocclusion, and layer depth separately. Surface correspondence must not switch abruptly between depth layers; use multiple layers/confidence or another verified continuous representation as needed.
+5. Verify in real 3.5.1 EEVEE with both dense continuous viewport orbit and rendered 360° sequence, multiple elevations and distances. Record abrupt temporal changes separately from color/shadow/detail fidelity. Any snap is **P0 FAILED**; static texture, lighting, and occlusion fidelity are P1, except if they cause temporal snapping.
+
+## Tests and limitations
+
+- Local independent geometry study: 12,000 exact pinhole ray comparisons passed; 324 camera-basis orthogonality checks passed.
+- Supplied AppImage: 64px Suzanne XYZ capture at 35° and 45° passed (657 and 650 ray hits).
+- New repository T1 smoke: \`scripts/smoke_orbit_positions_bfa.py\`, tested in real BFA prior to publication via equivalent local geometry.
+- Captures are not yet integrated into the live ORBIT shader. Full 324-view capture throughput, GPU memory, min/max depth handling, negative transforms, source animation, multi-layer occlusion, viewport timing and continuity are NOT VERIFIED.
+- **Do not mark P0-ORBIT verified or merge PR #1.**
