@@ -27,6 +27,11 @@ VIEWS_PER_SOURCE = AZIMUTH_COUNT * ELEVATION_COUNT
 
 
 def orbit_basis(source_rotation, azimuth_index, elevation_index):
+    # Azimuth is undefined at a pole: all 36 captures describe the SAME
+    # viewpoint, but distinct camera rolls would create direction-dependent
+    # images at exactly +/-90 degrees. Force one canonical roll per pole.
+    if elevation_index in (0, ELEVATION_COUNT - 1):
+        azimuth_index = 0
     az = 2.0 * math.pi * azimuth_index / AZIMUTH_COUNT
     # Include the exact north/south poles. The previous +/-80 degree
     # captures could produce path-dependent, discontinuous images at +/-90.
@@ -83,6 +88,12 @@ def capture_orbit_sources(context, sources, resolution, samples):
                     camera.data.clip_end = max(100.0, distance + side * 20.0)
                     for elevation in range(ELEVATION_COUNT):
                         for azimuth in range(AZIMUTH_COUNT):
+                            if elevation in (0, ELEVATION_COUNT - 1) and azimuth:
+                                # Keep the fixed 36x9 atlas schema compatible
+                                # while avoiding 70 redundant EEVEE renders.
+                                # Each pole uses ONE capture orientation.
+                                images.append(images[-1])
+                                continue
                             right, up, outward = orbit_basis(rotation, azimuth, elevation)
                             camera.location = center + outward * distance
                             camera.rotation_euler = Matrix(
@@ -213,7 +224,16 @@ def make_orbit_material(image, center, source_rotation,
             # Capture basis: right=(-sin(a),cos(a),0);
             # up=(-sin(e)*cos(a),-sin(e)*sin(a),cos(e)).
             # ShaderNodeNewGeometry.Position is in world space.
-            az_radians = f('MULTIPLY', azimuth, 2.0 * math.pi / AZIMUTH_COUNT)
+            # Match the canonical pole basis used during capture: at e=0/8,
+            # all longitudes have IDENTICAL UV orientation and sample image.
+            # Otherwise a rotated polar tile can make the face twist at
+            # +90/-90 even when all capture directions coincide.
+            non_polar = f('MULTIPLY',
+                          f('GREATER_THAN', elev_index, 0.0),
+                          f('LESS_THAN', elev_index,
+                            float(ELEVATION_COUNT - 1)))
+            view_azimuth = f('MULTIPLY', azimuth, non_polar)
+            az_radians = f('MULTIPLY', view_azimuth, 2.0 * math.pi / AZIMUTH_COUNT)
             el_radians = f('ADD', -math.pi / 2.0,
                            f('MULTIPLY', elev_index,
                              math.pi / (ELEVATION_COUNT - 1)))
@@ -304,7 +324,8 @@ def make_orbit_material(image, center, source_rotation,
         material['simplify_projection_method'] = 'ORBIT'
         material['simplify_color_texture_nodes'] = 4
         material['simplify_orbit_views'] = VIEWS_PER_SOURCE
-        material['simplify_projection_revision'] = 'POLE_ROLL_REPROJECT_2'
+        material['simplify_projection_revision'] = 'POLE_CANONICAL_REPROJECT_3'
+        material['simplify_pole_captures_per_pole'] = 1
         return material
     except Exception:
         bpy.data.materials.remove(material)
