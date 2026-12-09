@@ -69,3 +69,24 @@ python -m unittest discover -s tests -v
 ```
 
 A passing smoke test **does not** satisfy the full project Definition of Done. Do not merge this draft as a complete release.
+
+
+## v0.3.1 quality directive and test evidence (2026-12-09)
+
+The user explicitly authorizes substantially more samples than BCON26.
+On a **local development copy**, the 26 Python unit tests passed and the
+provided Bforartists AppImage passed two-source 32-step generation/atlas/
+restore integration. Four-view rotated ellipsoid EEVEE comparisons (RGB
+MAE, 0–255):
+
+| View | 8 steps | 32 steps |
+|---|---:|---:|
+| Diagonal | 4.010 | 2.775 |
+| Reverse | 5.289 | 5.754 |
+| Above | 3.040 | 2.711 |
+| Side | 3.445 | 3.882 |
+
+Average across these views: 3.946 → 3.781. Higher steps did **not**
+improve every viewpoint. Ultra/Extreme/Custom maximum are **NOT RUN** on
+real GPU hardware. The exact branch revision after this patch is **NOT YET
+visually retested**; the results above refer to a local development copy.

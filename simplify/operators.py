@@ -8,6 +8,7 @@ import bpy
 from .atlas import make_atlas
 from .depth import capture_depths
 from .depth_math import can_use_box_projection
+from .quality import resolve_depth_steps
 from .capture import capture_sources
 from .geometry import make_material, make_proxy
 from .volumetric import make_volumetric_proxy
@@ -122,6 +123,11 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
             self.report({'ERROR'}, 'Single plane requires an active scene camera')
             return {'CANCELLED'}
         resolution = int(settings.tile_resolution)
+        try:
+            depth_steps = resolve_depth_steps(settings.depth_quality, settings.depth_steps)
+        except ValueError as exc:
+            self.report({'ERROR'}, str(exc))
+            return {'CANCELLED'}
         image = None
         depth_image = None
         projection_methods = []
@@ -146,7 +152,7 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
                                                   index, len(sources), resolution,
                                                   context.scene.camera,
                                                   projection_methods[index],
-                                                  settings.depth_steps)
+                                                  depth_steps)
                 else:
                     proxy = make_proxy(source, frames[index], material,
                                        index, len(sources), resolution)

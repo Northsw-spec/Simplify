@@ -287,6 +287,7 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
         links.new(mixed.outputs[0], output.inputs['Surface'])
         material['simplify_mode'] = 'SINGLE_RAYBOX_POC'
         material['simplify_projection_method'] = projection_method
+        material['simplify_depth_steps'] = depth_steps if projection_method == 'DEPTH_MARCH' else 0
         return material
     except Exception:
         bpy.data.materials.remove(material)
@@ -333,6 +334,7 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
         proxy['simplify_source'] = source.name
         proxy['simplify_kind'] = 'SINGLE_RAYBOX_POC'
         proxy['simplify_projection_method'] = projection_method
+        proxy['simplify_depth_steps'] = depth_steps if projection_method == 'DEPTH_MARCH' else 0
         proxy['simplify_version'] = '0.3.0'
         return proxy
     except Exception:

@@ -99,3 +99,15 @@ Licensed **GPL-3.0-or-later**, see [`LICENSE`](LICENSE).
 ## Runtime validation in the supplied AppImage (2026-12-09)
 
 The Bforartists 3.5.1 AppImage supplied by the user **ran successfully** with surfaceless EGL. Its internal Blender API version reports **3.6.0 Alpha**, not 3.5.x. Both geometry modes passed generation/restore smoke tests. A two-source three-card join and restore passed with no remaining owned atlas; a saved single-card .blend reopened without the add-on and reproduced the same pixels. Four-view EEVEE comparison against a labeled six-face cube identified and fixed reversed view rays and double lighting. Cube edge seams were substantially reduced by matching the virtual-box and capture extent. **A rotated, nonuniform sphere currently FAILS visual validation** with duplicate/disconnected projections; depth-aware multi-face compositing is needed before Single can be considered correct for arbitrary geometry. Full PBR, multi-slice, real GUI testing, stress and GPU benchmarking are **not verified**. See [docs/TEST_STATUS.md](docs/TEST_STATUS.md).
+
+
+## v0.3.1 quality-first depth controls
+
+Per explicit product decision, BCON26 is not a shader-sampling ceiling.
+Single-card depth quality has Preview 8, Standard 16, High 32 (**default**),
+Ultra 64, Extreme 96 and Custom 4–128 ray-march intervals. DEPTH_MARCH
+uses steps+1 depth image nodes and one final color image node. The GPU
+runtime cost may be substantially higher, and 64–128 remain experimental.
+Box-compatible sources continue using the simpler RAYBOX method.
+Source-capture Eevee samples may now be set up to 512.
+See [docs/QUALITY_POLICY.md](docs/QUALITY_POLICY.md).

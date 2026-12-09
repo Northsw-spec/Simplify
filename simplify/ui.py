@@ -23,11 +23,26 @@ class SIMPLIFY_PG_settings(bpy.types.PropertyGroup):
     render_samples: IntProperty(
         name='Eevee Samples',
         description='Samples used for each orthographic capture',
-        default=32, min=8, max=128,
+        default=64, min=8, max=512,
     )
-    depth_steps: IntProperty(name='Depth Trace Steps',
-        description='Samples along the ray for non-box-like sources (higher is slower)',
-        default=8, min=4, max=24)
+    depth_quality: EnumProperty(
+        name='Depth Quality',
+        description='Quality-first presets; the BCON26 sampler count is not a limit',
+        items=[
+            ('PREVIEW', 'Preview (8)', 'Quick preview'),
+            ('STANDARD', 'Standard (16)', 'Improved depth accuracy'),
+            ('HIGH', 'High (32)', 'Default quality-first tracing'),
+            ('ULTRA', 'Ultra (64)', 'Heavy shader, experimental'),
+            ('EXTREME', 'Extreme (96)', 'Very large node graph, experimental'),
+            ('CUSTOM', 'Custom (4-128)', 'Choose precise depth trace intervals'),
+        ],
+        default='HIGH',
+    )
+    depth_steps: IntProperty(
+        name='Custom Depth Steps',
+        description='4-128 march intervals; larger values use more shader resources',
+        default=32, min=4, max=128,
+    )
 
 
 class SIMPLIFY_PT_main(bpy.types.Panel):
@@ -46,7 +61,14 @@ class SIMPLIFY_PT_main(bpy.types.Panel):
         column.prop(settings, 'tile_resolution')
         column.prop(settings, 'render_samples')
         if settings.geometry_mode == 'SINGLE':
-            column.prop(settings, 'depth_steps')
+            from .quality import resolve_depth_steps
+            column.prop(settings, 'depth_quality')
+            if settings.depth_quality == 'CUSTOM':
+                column.prop(settings, 'depth_steps')
+            steps = resolve_depth_steps(settings.depth_quality, settings.depth_steps)
+            column.label(text='%d depth + 1 color nodes' % (steps + 1))
+            if steps >= 64:
+                column.label(text='High shader/GPU cost: experimental', icon='ERROR')
         column.separator()
         column.operator('simplify.generate', icon='RENDER_RESULT')
         column.operator('simplify.join', icon='AUTOMERGE_ON')

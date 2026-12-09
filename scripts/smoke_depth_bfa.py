@@ -31,6 +31,7 @@ try:
     settings.geometry_mode='SINGLE'
     settings.tile_resolution='128'
     settings.render_samples=8
+    settings.depth_quality='CUSTOM'
     settings.depth_steps=8
     assert bpy.ops.simplify.generate()=={'FINISHED'}
     proxies=[o for o in bpy.context.selected_objects if o.get('simplify_kind')]
