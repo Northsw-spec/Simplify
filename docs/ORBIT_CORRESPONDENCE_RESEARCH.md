@@ -38,3 +38,29 @@ The pure no-bpy pinhole oracle in \`simplify/orbit_projection_reference.py\` and
 - New repository T1 smoke: \`scripts/smoke_orbit_positions_bfa.py\`, tested in real BFA prior to publication via equivalent local geometry.
 - Captures are not yet integrated into the live ORBIT shader. Full 324-view capture throughput, GPU memory, min/max depth handling, negative transforms, source animation, multi-layer occlusion, viewport timing and continuity are NOT VERIFIED.
 - **Do not mark P0-ORBIT verified or merge PR #1.**
+
+
+## Real EEVEE shader proof (not merged into user-facing ORBIT)
+
+The same two baked XYZ views (35°, 45°) were sampled by a material shader
+running in the **user-supplied AppImage**. The first GPU candidate iteratively
+inverted surface positions with **5 steps per view** (12 Image Texture nodes,
+395 Blender shader nodes), with RGB MAE **5.18** but silhouette IoU **0.91642**
+due to missing/unstable edge hits.
+
+A second version preserves the **baseline planar-image silhouette/alpha**
+and uses the baked XYZ solution only where it has valid surface-position
+confidence. This real EEVEE shader contained **14 Image Texture nodes and
+441 shader nodes** in the two-view research fixture. At 40° it achieved:
+- **silhouette IoU 0.99174**, equal to the baseline planar UV shader;
+- **foreground RGB MAE 5.68** instead of **15.26** baseline;
+- **RGBA image MAE 2.359** instead of **3.280** baseline.
+
+The result is a reproducible technical lead, NOT a finished ORBIT mode:
+the fixture only represents two captures and one camera elevation, and it
+has not been integrated into the product's 36×9 image atlas. It does NOT prove
+fully smooth camera navigation or correct disocclusion, animation, lighting,
+PBR or shadow. A full multi-view backend requires confidence blending,
+float-data atlas padding in all XYZ channels, careful image ownership,
+capture cost controls and dense P0 transition gates. P0 remains FAILED /
+NOT VERIFIED until continuous viewport and render orbits have been tested.
