@@ -1,12 +1,12 @@
 # MASTERPROMPT – Simplify
-**Version:** 1.2  
+**Version:** 1.3  
 **Datum:** 2026-12-09  
 **Projekt:** [Northsw-spec/Simplify](https://github.com/Northsw-spec/Simplify)  
 **Målplattform:** Bforartists **3.5.1** (baserad på Blender 3.5.1)  
 **Normativt styrdokument:** [STYRDOKUMENT.md](STYRDOKUMENT.md)  
 **Status:** Projektinstruktion för hela utvecklingen. Denna text är INTE ett påstående om att funktionerna redan finns.
 
-> **Primärt uppdrag:** Bygg, testa och dokumentera **Simplify** för **Bforartists 3.5.1** som en kvalitetsorienterad impostor-add-on med ambition att **överträffa Imposter Cards/BCON26 i bildkvalitet och funktionalitet**. Referensen är en **teknisk förebild och jämförelsebaslinje – inte en begränsning av shaderarkitektur, renderpass, textursamplingar, geometri, funktioner eller kvalitetsnivåer**. Välj självständigt de tekniker som ger högst verifierad korrekthet och kvalitet, även om de är väsentligt mer resurskrävande. Dokumentera prestandakostnaden, skydda användarens data och hävda aldrig uppmätt överlägsenhet utan reproducerbara jämförelser.
+> **Primärt uppdrag och bindande prioritetsordning:** **(1) Helt mjuk, kontinuerlig orbit utan snapping är projektets ABSOLUTA FÖRSTA PRODUKTPRIORITET och ett icke förhandlingsbart krav. (2) Först därefter kommer visuell fidelitet: texturer, ljus, skuggor, ocklusion, PBR och övrig detaljåtergivning.** Bygg, testa och dokumentera **Simplify** för **Bforartists 3.5.1** som en kvalitetsorienterad impostor-add-on med ambition att **överträffa Imposter Cards/BCON26 i bildkvalitet och funktionalitet**. Referensen är en **teknisk förebild och jämförelsebaslinje – inte en begränsning av shaderarkitektur, renderpass, textursamplingar, geometri, funktioner eller kvalitetsnivåer**. Välj självständigt de tekniker som ger högst verifierad korrekthet och kvalitet, även om de är väsentligt mer resurskrävande. Dokumentera prestandakostnaden, skydda användarens data och hävda aldrig uppmätt överlägsenhet utan reproducerbara jämförelser.
 
 ## 0. Instruktion till varje AI-agent, utvecklare och kodgranskare
 Du arbetar i detta repository med **STYRDOKUMENT.md som bindande produkt- och kvalitetskrav**. Läs detta dokument, styrdokumentet, relevant kod, öppna issues och aktuell PR innan du ändrar något. Tillämpa följande hierarki:
@@ -21,7 +21,17 @@ Om en ny uppgift strider mot ett uttryckligt projektkrav: dokumentera konflikten
 
 ## 1. Icke förhandlingsbara mål
 
-### 1.0 Bindande kvalitetsmandat – beslutat av projektägaren 2026-12-09
+### 1.0 ABSOLUT HÖGSTA PRODUKTPRIORITET: mjuk orbit utan snapping – projektägarbeslut 2026-12-09
+
+**P0-ORBIT – ABSOLUT KRAV, EJ FÖRHANDLINGSBART:**
+- Kameran ska kunna orbitera **helt mjukt och kontinuerligt, totalt utan snapping**, runt impostorn: inga diskreta vinkelskiften, face-/tile-/vy-hopp, bild-/kontur-popping, plötsliga orientationsväxlingar eller andra tidsmässiga diskontinuiteter. Detta gäller både fri orbit i Bforartists 3D-viewport och animerad/renderad kamera, över fulla 360°, varierande elevation, zoom/avstånd och långsam respektive snabb kamerarörelse i relevanta stödda lägen.
+- **Det är själva den mjuka, snapping-fria orbiten som är förstaprioriteten.** Dess kontinuitet, stabilitet och avsaknad av hopp får **ALDRIG** hänföras till den senare prioriteten ”visuell kvalitet” eller skjutas upp under etiketter som texturkvalitet, ljus, skuggor, ocklusion, PBR eller allmän bildfidelitet.
+- **P1-BILDFIDELITET kommer efter P0-ORBIT:** därefter förbättras texturdetaljer, statisk siluett-/geometrifidelitet, ljus, skuggor, djup/ocklusion, reflektioner, normaler, alpha och PBR. Dessa förbättringar får inte återinföra snapping.
+- En lösning som är estetiskt mycket bra men har snapping är **UNDERKÄND för P0**; en snapping-fri experimentell orbit är ett viktigt P0-framsteg men kan inte kallas produktionsklar om P1 eller andra releasekrav återstår. Suddighet/ghosting utan plötsliga hopp är en separat fidelitetsbrist att rätta i P1; ghosting som uppträder diskontinuerligt är även ett P0-fel.
+- Närmaste-vy/nearest-tile, fler capture-vinklar, fyrvägsinterpolering, grön T0/T1 eller enstaka stillbilder **bevisar inte** P0-ORBIT. Godkännande kräver körning i **riktig Bforartists 3.5.1**, kontinuerliga långsamma och snabba kameraorbiter genom vygränser (inklusive exakta gränsvinklar), systematisk bildruta-för-bildruta-kontroll av plötsliga ändringar i orientering, siluett och synligt utseende, samt manuell visuell granskning. Dokumentera mätmetod, video-/bildsekvens och tester. Saknas belägg: **P0-ORBIT FAILED eller NOT VERIFIED**, aldrig PASS.
+- **Arbetsordning:** Lägg utvecklingsinsatsen först på att eliminera P0-snapping. P1-fidelitetsarbete får bedrivas endast om det stöder P0-arbetet eller inte tränger undan det; det får aldrig användas för att dölja, omdefiniera eller bortprioritera ett olöst P0-fel. Inget färdig-/releasepåstående förrän P0-ORBIT är separat verifierat.
+
+### 1.1 Bindande kvalitetsmandat – beslutat av projektägaren 2026-12-09
 - **Mål: överträffa referensen, inte kopiera dess tekniska begränsningar.** BCON26 anger en användbar utgångspunkt, inte en övre gräns. Bättre rendering, fler funktioner och mer avancerade metoder är uttryckligen önskvärda.
 - **Kvalitet och korrekthet före låg samplingskostnad.** Fler atlasuppslag, djupsamplingar, renderpass, synvinklar, lager, shadernoder och beräkningssteg är tillåtna när de ger mätbar nytta. **Ett texturuppslag, ett draw call eller originalets antal samplingar är inga acceptanskrav.**
 - **Ingen arkitekturlåsning.** Återskapa originalets *eftersträvade visuella beteende* som jämförelse, men använd vid behov djupmedveten ray marching, adaptiv sampling, flervyefusion, multi-layer-depth, per-pixel-occlusion, förbättrad siluett, normal/PBR och självständigt framtagna algoritmer.
@@ -58,16 +68,18 @@ Om en ny uppgift strider mot ett uttryckligt projektkrav: dokumentera konflikten
 **Regel:** Märk all logik som en av **[observerad]**, **[härledd]**, **[implementerad]**, **[testad i Bforartists 3.5.1]**. Gör inte en härledning till ett faktum om originalimplementationen. Pixelidentitet är inte påvisad förrän kalibrerade, reproducerbara A/B-jämförelser faktiskt har gjorts mot ett lagligt tillgängligt referensexemplar. Respektera upphovsrätt och licenser; kopiera inte oklart licensierad källkod eller videoresurser till publika repot.
 
 ## 3. Arbetsstrategi – bygg den svåraste kärnan först
-**Viktighet P0 > P1 > P2 > P3**. Starta inte nästa nivå för att kringgå ett olöst arkitekturfel på föregående nivå.
+**Absolut ordning: P0-ORBIT (fullständigt mjuk orbit utan snapping) > P1-BILDFIDELITET (textur, ljus, skuggor, ocklusion, material m.m.) > övriga utökningar/optimeringar.** Plattform, datasäkerhet och tekniska förutsättningar är fortsatt obligatoriska; de omdefinierar inte produktprioriteringen. Starta inte nästa nivå för att kringgå ett olöst P0-ORBIT-fel.
 
-### P0 – verifierad grund
+### P0 – absolut snapping-fri orbit och verifierad grund
+**Första tekniska kvalitetsgrind:** Designa och verifiera P0-ORBIT enligt §1.0 före fidelitetsfokus. Orbit-testet måste klara hela vinkelsekvensen, inte bara några stillbilder.
 1. Förbered testmiljö i **Bforartists 3.5.1**; fastställ faktisk versionssträng, installeringsväg, `bpy`-beteende, renderingsmotor och kompatibla nodtyper. Dokumentera om en verklig körning inte kan utföras.
 2. Granska existerande prototyp i PR #1: den består av sexsidig RGBA-capture, gemensam atlas och **tre fysiska kort**. Behåll fungerande komponenter men *förväxla inte* prototypen med slutmålet.
 3. Definiera numeriskt stabila koordinatrum (lokal/world/camera), ray/plane-matematik, orientering av UV, perspektiv, normaler, icke-uniform/negativ skala samt bak- och framsidor.
 4. Implementera och verifiera single-plane-projektion med korrekta djuprelationer, synliga ytor och atlasuppslag. Tre virtuella sidor är en referensteknik, **inte ett tak**; utöka till flervyefusion, adaptiv strålspårning och fler samplingar när enklare projektioner ger dubbelkonturer, urholkningar eller felaktiga siluetter. Mät bildresultat från många vinklar.
 5. Bevisa i riktig 3.5.1-app att ett texturerat, ett konkavt och ett icke-uniformt skalat objekt kan genereras, sparas, öppnas igen och återställas. Fixera orientation/alpha/occlusion-fel före nästa fas.
 
-### P1 – material- och djupfidelitet
+### P1 – material- och djupfidelitet EFTER snapping-fri orbit
+**Detta är uttryckligen andra kvalitetsprioriteten.** Textur-/ljus-/skugg-/ocklusionsförbättringar får inte ersätta eller skjuta upp P0-ORBIT.
 6. Bygg renderpass/källsamling för albedo utan inbakad studio-belysning, alpha, normal, roughness, metallic, AO, emission samt djup med explicit färgrymd.
 7. Definiera versionssatt atlaslayout och shader-dataflöde; säkerställ kanalpackning, filtermarginal, mipmaps, korrekt linear/sRGB och inga läckor över atlasgränser.
 8. Implementera raycastbaserade djupgränser, djupmedveten flervyerekonstruktion, fungerande Depth Editor för sex sidor samt multi-slice/parallax och fler lager efter behov; optimera för korrekt ytordning och ocklusion, inte för ett lågt antal samplingar.
@@ -113,7 +125,7 @@ Om grundläggande arkitektur eller shaders visar sig felaktiga: omarbeta eller e
 ## 6. Obligatorisk testhierarki
 **T0** – syntax, formatting/import, rena matematiktester, dataformat/serialization.  
 **T1** – headless Bforartists 3.5.1 smoke: install, enable, generate, restore, pack, reopen, cleanup, cancellation.  
-**T2** – render golden scenes med kameraorbiter, avståndsserie, olika material, Eevee/Cycles där stödet påstås.  
+**T2** – först separat **P0-ORBIT**: verklig 3D-viewport och renderad kontinuerlig 360°-orbit, långsamma delgradiga vinkelsteg över samtliga vy-/tile-gränser, variation i elevation, avstånd och hastighet; följ bildrutorna och detektera varje abrupt orienterings-, kontur-, eller vyskifte. Därefter separat **P1-BILDFIDELITET**: golden scenes, texturer, ljus, skuggor, ocklusion, material och Eevee/Cycles där stödet påstås. Ett godkänt P1-mått får aldrig kompensera för P0-snapping.  
 **T3** – stress och felinjektion: multipla objekt, lågt minne, bruten sökväg, avbruten bake, negativa transformationer, upprepad körning.  
 **T4** – benchmark och exporterad scen i faktisk Godot/Unity/UPBGE-målversion.  
 **T5** – visuell referensjämförelse mot originalet om legitim referens och godkända assets finns tillgängliga.
@@ -146,7 +158,7 @@ Rapportera kort och faktabaserat i denna ordning:
 Ange vid behov hur användaren installerar eller reproducerar, men kalla inte en experimentell prototyp för slutgiltig add-on.
 
 ## 10. Klart när
-En funktion är klar när korrekt kod finns, relevant integrationstest passerar i **Bforartists 3.5.1**, ett reproducerbart exempel demonstrerar funktionen, kända begränsningar dokumenteras och ingen väsentlig regression finns. Hela projektet är klart först när samtliga obligatoriska acceptanskriterier i STYRDOKUMENT.md har uppfyllts. **Målet är större kvalitet och funktionalitet än BCON26-referensen**, med objektiva, reproducerbara bevis för varje påstådd förbättring. Funktionell paritet, överlägsenhet och **exakt teknisk identitet** är tre olika påståenden och måste hållas isär.
+En funktion är klar när korrekt kod finns, relevant integrationstest passerar i **Bforartists 3.5.1**, ett reproducerbart exempel demonstrerar funktionen, kända begränsningar dokumenteras och ingen väsentlig regression finns. Hela projektet är klart först när **P0-ORBIT är särskilt verifierat som helt mjuk orbit utan snapping**, därefter P1-BILDFIDELITET och samtliga övriga obligatoriska acceptanskriterier i STYRDOKUMENT.md har uppfyllts. **Målet är större kvalitet och funktionalitet än BCON26-referensen**, med objektiva, reproducerbara bevis för varje påstådd förbättring. Funktionell paritet, överlägsenhet och **exakt teknisk identitet** är tre olika påståenden och måste hållas isär.
 
 ## 11. Referenser – prioritera versionsrätt dokumentation
 - Bforartists 3.5.1 officiell release: https://www.bforartists.de/bforartists-3-version-3-5-1/
