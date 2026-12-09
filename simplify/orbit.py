@@ -119,7 +119,9 @@ def capture_orbit_sources(context, sources, resolution, samples):
 
 
 def make_orbit_material(image, center, source_rotation,
-                        source_index, source_count, resolution, capture_span):
+                        source_index, source_count, resolution, capture_span,
+                        position_image=None, camera_distance=None,
+                        capture_perspective=True):
     """Interpolate four closest spherical capture tiles using ONE atlas.
 
     Adjacent captures are 10 degrees apart in azimuth and 22.5 in
@@ -131,6 +133,11 @@ def make_orbit_material(image, center, source_rotation,
     """
     if not math.isfinite(capture_span) or capture_span <= 0.0:
         raise ValueError('Capture span must be positive and finite')
+    if position_image is not None:
+        if camera_distance is None or not math.isfinite(camera_distance) or camera_distance <= .001:
+            raise ValueError('XYZ orbit requires a valid capture camera distance')
+        if not position_image.is_float:
+            raise ValueError('XYZ atlas must be a floating point image')
     material = bpy.data.materials.new('Simplify Orbit %03d' % source_index)
     try:
         material.use_nodes = True
@@ -215,11 +222,53 @@ def make_orbit_material(image, center, source_rotation,
         links.new(normalized_position.outputs['Vector'], point.inputs['Vector'])
         px, py, pz = (point.outputs[axis] for axis in 'XYZ')
 
+        def dot3(a, b):
+            return f('ADD',
+                f('ADD', f('MULTIPLY', a[0], b[0]),
+                         f('MULTIPLY', a[1], b[1])),
+                         f('MULTIPLY', a[2], b[2]))
+
+        viewer_right = viewer_up = None
+        target_u = target_v = None
+        ratio = None
+        if position_image is not None:
+            # Camera-space basis works in both the EEVEE render camera and
+            # free viewport. Projection uses the same camera as the texture
+            # material, not the original source mesh at display time.
+            def camera_axis_local(axis):
+                axis_world = nodes.new('ShaderNodeVectorTransform')
+                axis_world.vector_type = 'VECTOR'
+                axis_world.convert_from = 'CAMERA'
+                axis_world.convert_to = 'WORLD'
+                axis_world.inputs['Vector'].default_value = axis
+                axis_local = nodes.new('ShaderNodeVectorRotate')
+                axis_local.rotation_type = 'EULER_XYZ'
+                axis_local.inputs['Rotation'].default_value = (
+                    source_rotation.inverted().to_euler())
+                links.new(axis_world.outputs['Vector'], axis_local.inputs['Vector'])
+                split = nodes.new('ShaderNodeSeparateXYZ')
+                links.new(axis_local.outputs['Vector'], split.inputs[0])
+                return tuple(split.outputs[a] for a in 'XYZ')
+            viewer_right = camera_axis_local((1.0, 0.0, 0.0))
+            viewer_up = camera_axis_local((0.0, 1.0, 0.0))
+            target_u = f('ADD', .5, dot3((px,py,pz), viewer_right))
+            target_v = f('ADD', .5, dot3((px,py,pz), viewer_up))
+            if capture_perspective:
+                # The physical quad is centered on the source; a screen ray
+                # through a 3D hit intersects the quad plane at x/(1-z/D).
+                distance = nodes.new('ShaderNodeVectorMath')
+                distance.operation = 'LENGTH'
+                links.new(delta.outputs['Vector'], distance.inputs[0])
+                ratio = f('DIVIDE', capture_span,
+                          f('MAXIMUM', .001, distance.outputs['Value']))
+
         columns, rows = atlas_grid(VIEWS_PER_SOURCE * source_count, resolution)
         inset = .5 / float(resolution)
         usable = 1.0 - 2.0 * inset
         weighted_colors = []
         weighted_alphas = []
+        corrected_colors = []
+        corrected_alphas = []
         for azimuth, elev_index, weight in candidates:
             # Capture basis: right=(-sin(a),cos(a),0);
             # up=(-sin(e)*cos(a),-sin(e)*sin(a),cos(e)).
@@ -296,6 +345,91 @@ def make_orbit_material(image, center, source_rotation,
             links.new(weighted_alpha, weighted_color.inputs[3])
             weighted_colors.append(weighted_color.outputs[0])
 
+            if position_image is not None:
+                # Per-capture *baked source 3D hit* inverse image warp.
+                # This differs from the rejected attempt to treat the flat
+                # billboard itself as the 3D surface. Four independent
+                # neighboring source captures supply the correspondence.
+                capture_right = (f('MULTIPLY', -1., sina), cosa, 0.)
+                capture_up = (
+                    f('MULTIPLY', -1., f('MULTIPLY', sine, cosa)),
+                    f('MULTIPLY', -1., f('MULTIPLY', sine, sina)),
+                    cose)
+                cross_ru = dot3(viewer_right, capture_right)
+                cross_uv = dot3(viewer_up, capture_right)
+                cross_vu = dot3(viewer_right, capture_up)
+                cross_vv = dot3(viewer_up, capture_up)
+
+                def sample_tile(atlas, raw_x, raw_y, label):
+                    # Ensure every sample stays strictly within its own tile.
+                    cu = f('MAXIMUM', 0., f('MINIMUM', 1., raw_x))
+                    cv = f('MAXIMUM', 0., f('MINIMUM', 1., raw_y))
+                    ux = f('DIVIDE', f('ADD', col,
+                         f('ADD', inset, f('MULTIPLY', cu, usable))),
+                         float(columns))
+                    vy = f('DIVIDE', f('ADD', row,
+                         f('ADD', inset, f('MULTIPLY', cv, usable))),
+                         float(rows))
+                    uv_node = nodes.new('ShaderNodeCombineXYZ')
+                    links.new(ux, uv_node.inputs['X'])
+                    links.new(vy, uv_node.inputs['Y'])
+                    tex = nodes.new('ShaderNodeTexImage')
+                    tex.image = atlas
+                    tex.interpolation = 'Linear'
+                    tex.extension = 'CLIP'
+                    tex.label = label
+                    links.new(uv_node.outputs[0], tex.inputs['Vector'])
+                    return tex
+
+                gu, gv = raw_u, raw_v
+                last_position = None
+                for it in range(3):
+                    xyz_sample = sample_tile(
+                        position_image, gu, gv, 'XYZ correspondence %d' % it)
+                    rel_xyz = nodes.new('ShaderNodeVectorMath')
+                    rel_xyz.operation = 'SUBTRACT'
+                    links.new(xyz_sample.outputs['Color'], rel_xyz.inputs[0])
+                    rel_xyz.inputs[1].default_value = (.5, .5, .5)
+                    split_xyz = nodes.new('ShaderNodeSeparateXYZ')
+                    links.new(rel_xyz.outputs[0], split_xyz.inputs['Vector'])
+                    hit = tuple(split_xyz.outputs[a] for a in 'XYZ')
+                    pred_fac = 1.0
+                    if capture_perspective:
+                        along_camera = dot3(hit, (x, y, z))
+                        denom = f('MAXIMUM', .01,
+                            f('SUBTRACT', 1.,
+                              f('MULTIPLY', ratio, along_camera)))
+                        pred_fac = f('DIVIDE', 1., denom)
+                    pred_u = f('ADD', .5,
+                        f('MULTIPLY', dot3(hit, viewer_right), pred_fac))
+                    pred_v = f('ADD', .5,
+                        f('MULTIPLY', dot3(hit, viewer_up), pred_fac))
+                    du = f('SUBTRACT', target_u, pred_u)
+                    dv = f('SUBTRACT', target_v, pred_v)
+                    update_u = f('ADD', f('MULTIPLY', cross_ru, du),
+                                      f('MULTIPLY', cross_uv, dv))
+                    update_v = f('ADD', f('MULTIPLY', cross_vu, du),
+                                      f('MULTIPLY', cross_vv, dv))
+                    # An invalid XYZ sample contributes ZERO correction,
+                    # so holes never switch to arbitrary unbounded UVs.
+                    gu = f('ADD', gu, f('MULTIPLY',
+                                      xyz_sample.outputs['Alpha'], update_u))
+                    gv = f('ADD', gv, f('MULTIPLY',
+                                      xyz_sample.outputs['Alpha'], update_v))
+                    last_position = xyz_sample
+                corrected = sample_tile(image, gu, gv,
+                                        'Position-corrected color')
+                corrected_alpha = f('MULTIPLY', weight,
+                    f('MULTIPLY', valid,
+                        f('MULTIPLY', last_position.outputs['Alpha'],
+                                     corrected.outputs['Alpha'])))
+                corrected_alphas.append(corrected_alpha)
+                corrected_scale = nodes.new('ShaderNodeVectorMath')
+                corrected_scale.operation = 'SCALE'
+                links.new(corrected.outputs['Color'], corrected_scale.inputs[0])
+                links.new(corrected_alpha, corrected_scale.inputs[3])
+                corrected_colors.append(corrected_scale.outputs[0])
+
         alpha = f('ADD', f('ADD', weighted_alphas[0], weighted_alphas[1]),
                   f('ADD', weighted_alphas[2], weighted_alphas[3]))
         color_left = nodes.new('ShaderNodeVectorMath')
@@ -316,8 +450,43 @@ def make_orbit_material(image, center, source_rotation,
         inv_alpha = f('DIVIDE', 1.0, f('MAXIMUM', alpha, 1e-8))
         links.new(inv_alpha, unpremultiply.inputs[3])
 
+        output_color = unpremultiply.outputs[0]
+        if position_image is not None:
+            # Do NOT use XYZ sample validity to cut silhouette alpha: it
+            # produces holes. Preserve baseline alpha continuously, and fade
+            # geometry-corrected COLOR into the original where uncertain.
+            corr_alpha = f('ADD',
+                f('ADD', corrected_alphas[0], corrected_alphas[1]),
+                f('ADD', corrected_alphas[2], corrected_alphas[3]))
+            corr_left = nodes.new('ShaderNodeVectorMath')
+            corr_left.operation = 'ADD'
+            links.new(corrected_colors[0], corr_left.inputs[0])
+            links.new(corrected_colors[1], corr_left.inputs[1])
+            corr_right = nodes.new('ShaderNodeVectorMath')
+            corr_right.operation = 'ADD'
+            links.new(corrected_colors[2], corr_right.inputs[0])
+            links.new(corrected_colors[3], corr_right.inputs[1])
+            corr_total = nodes.new('ShaderNodeVectorMath')
+            corr_total.operation = 'ADD'
+            links.new(corr_left.outputs[0], corr_total.inputs[0])
+            links.new(corr_right.outputs[0], corr_total.inputs[1])
+            corr_rgb = nodes.new('ShaderNodeVectorMath')
+            corr_rgb.operation = 'SCALE'
+            links.new(corr_total.outputs[0], corr_rgb.inputs[0])
+            links.new(f('DIVIDE', 1., f('MAXIMUM', corr_alpha, 1e-8)),
+                      corr_rgb.inputs[3])
+            confidence = f('MINIMUM', 1.,
+                f('MAXIMUM', 0., f('DIVIDE',
+                    corr_alpha, f('MAXIMUM', alpha, .001))))
+            mix_rgb = nodes.new('ShaderNodeMixRGB')
+            mix_rgb.blend_type = 'MIX'
+            links.new(confidence, mix_rgb.inputs['Fac'])
+            links.new(output_color, mix_rgb.inputs['Color1'])
+            links.new(corr_rgb.outputs[0], mix_rgb.inputs['Color2'])
+            output_color = mix_rgb.outputs['Color']
+
         emission = nodes.new('ShaderNodeEmission')
-        links.new(unpremultiply.outputs[0], emission.inputs['Color'])
+        links.new(output_color, emission.inputs['Color'])
         transparent = nodes.new('ShaderNodeBsdfTransparent')
         mixed = nodes.new('ShaderNodeMixShader')
         links.new(alpha, mixed.inputs[0])
@@ -326,10 +495,17 @@ def make_orbit_material(image, center, source_rotation,
         output = nodes.new('ShaderNodeOutputMaterial')
         links.new(mixed.outputs[0], output.inputs['Surface'])
         material['simplify_mode'] = 'SINGLE_ORBIT_POC'
-        material['simplify_projection_method'] = 'ORBIT'
-        material['simplify_color_texture_nodes'] = 4
+        material['simplify_projection_method'] = (
+            'ORBIT_XYZ' if position_image is not None else 'ORBIT')
+        material['simplify_color_texture_nodes'] = (
+            20 if position_image is not None else 4)
+        material['simplify_position_map'] = position_image is not None
+        material['simplify_xyz_iterations'] = (
+            3 if position_image is not None else 0)
         material['simplify_orbit_views'] = VIEWS_PER_SOURCE
-        material['simplify_projection_revision'] = 'POLE_CANONICAL_REPROJECT_3'
+        material['simplify_projection_revision'] = (
+            'XYZ_BAKED_FALLBACK_1' if position_image is not None
+            else 'POLE_CANONICAL_REPROJECT_3')
         material['simplify_pole_captures_per_pole'] = 1
         return material
     except Exception:
