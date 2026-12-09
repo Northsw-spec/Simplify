@@ -9,6 +9,7 @@ on:
       - scripts/smoke_orbit_billboard_bfa.py
       - scripts/smoke_orbit_positions_bfa.py
       - scripts/smoke_orbit_xyz_bfa.py
+      - scripts/qa_orbit_xyz_ab_bfa.py
       - scripts/qa_suzanne_eevee_bfa.py
       - scripts/qa_orbit_p0_suzanne_bfa.py
       - simplify/orbit.py
@@ -86,6 +87,13 @@ jobs:
           xvfb-run -a -s '-screen 0 1280x720x24' \
             "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
             --python scripts/smoke_orbit_xyz_bfa.py
+      - name: Suzanne 310/320-degree actual ORBIT versus ORBIT_XYZ A/B in real EEVEE
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/qa_orbit_xyz_ab_bfa.py
       - name: Focused Suzanne ORBIT, bin/seam/pole geometry and fidelity diagnostics
         shell: bash
         run: |
@@ -101,5 +109,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
           path: |
+            qa_orbit_xyz_ab/metrics.json
+            qa_orbit_xyz_ab/*.png
             qa_orbit_p0/metrics.json
             qa_orbit_p0/*.png
