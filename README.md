@@ -220,3 +220,24 @@ golden comparisons, an EXR roundtrip, mirrored geometry, an open plane,
 source Restore and .blend reopen were tested in the supplied AppImage.
 Four render views were pixel-identical before/after this data-only change.
 See [docs/LAYERED_DEPTH_CAPTURE.md](docs/LAYERED_DEPTH_CAPTURE.md).
+
+
+## v0.3.8 — experimental second-depth visibility guard (EEVEE)
+
+Single Plane offers an opt-in **Experimental Depth Interval Guard**, OFF by
+default. It captures the second geometric BVH intersection into the existing
+32-bit floating RGBA OpenEXR atlas, then rejects projected ray samples that
+lie beyond that exit depth. Missing second surfaces (open meshes) are not
+mistaken for exits. The same predicate is applied during binary refinement.
+There are **no additional Image Texture nodes**, but the extra Math nodes
+increase the shader graph size. This is not a hidden-color capture, alpha
+cutout solution, or complete multi-view reconstruction.
+
+In local EEVEE tests with 16 coarse + 3 refine steps and two experimental
+multiview passes, four rotated sphere views improved RGB MAE from
+2.458/4.769/2.491/3.313 to **0.624/0.880/0.844/1.224**. Silhouette IoU
+increased to **0.981/0.973/0.979/0.983**. A concave torus view improved
+RGB MAE from 8.599 to 0.972, IoU from 0.584 to 0.970. These are limited
+fixtures, not general proof. Two of four High 32+3 viewpoints completed;
+other High views exceeded the software test time budget. See
+[docs/LAYER_INTERVAL_VISIBILITY.md](docs/LAYER_INTERVAL_VISIBILITY.md).

@@ -254,3 +254,32 @@ by default. See docs/MULTIVIEW_EXPERIMENT.md.
 
 Source is the local tested patch. The pushed GitHub revision needs its
 own CI and runtime verification. Details in docs/LAYERED_DEPTH_CAPTURE.md.
+
+
+## v0.3.8 opt-in layered-visibility test record (local Bforartists)
+
+- **PASS 55/55** pure-Python unit tests, including depth window predicates.
+- **PASS** Bforartists AppImage EEVEE integration for two objects, source
+  restore, one packed float EXR depth atlas and one color atlas, no leaks.
+- **PASS** ZIP install/enable/disable for the locally built 0.3.8 package.
+- **PASS** saved .blend reopened with add-on disabled, same rendered 360×360
+  RGBA image, maximum pixel difference 0.
+- **Four-view rotated ellipsoid**, 16+3 depth and two multiview passes,
+  RGB MAE 0–255 before → guard: 2.458→0.624, 4.769→0.880,
+  2.491→0.844, 3.313→1.224. Silhouette IoU before → guard:
+  0.788→0.981, 0.727→0.973, 0.847→0.979, 0.870→0.983.
+- **Concave torus one-view**, same depth settings, RGB MAE 8.599→0.972,
+  silhouette IoU 0.584→0.970. Small fringe artifacts remain visible.
+- **High 32+3 partial**: only diagonal and reverse sphere angles completed
+  before software timeout, errors 2.538→0.657 and 5.073→1.019. **Not a
+  complete High validation**; never claim all four High angles passed.
+- Shader graph at High 32+3 + two multiview passes: 1450 Math/misc nodes,
+  43 Image Texture nodes (unchanged texture sample-node budget).
+- **NOT RUN** hardware GPU frame/VRAM benchmarks, complete alpha-cutout,
+  disconnected multi-shell, animated temporal stability, true hidden-color
+  capture and Cycles. EEVEE remains first priority.
+
+**Important:** these measurements used a locally tested implementation.
+The exact GitHub commit requires independent runtime validation; green CI
+alone does not establish visually correct EEVEE behavior. The guard remains
+experimental and disabled by default until additional hard cases pass.
