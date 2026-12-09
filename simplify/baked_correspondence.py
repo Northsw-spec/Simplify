@@ -13,7 +13,7 @@ from mathutils.bvhtree import BVHTree
 
 
 def bake_position_tile(source, center, source_rotation, right, up, outward,
-                       span, distance, resolution, perspective=True, depsgraph=None):
+                       span, distance, resolution, perspective=True, depsgraph=None, bvh=None):
     """Bake the first source-mesh hit for one EEVEE capture camera pose.
 
     RGB values encode local offsets relative to source center, rotated back
@@ -29,7 +29,8 @@ def bake_position_tile(source, center, source_rotation, right, up, outward,
         raise ValueError('Non-finite capture frame')
     if depsgraph is None:
         depsgraph = bpy.context.evaluated_depsgraph_get()
-    bvh = BVHTree.FromObject(source, depsgraph)
+    if bvh is None:
+        bvh = BVHTree.FromObject(source, depsgraph)
     if bvh is None:
         raise ValueError('Cannot build evaluated source BVH')
     inv_source = source.matrix_world.inverted_safe()
@@ -63,3 +64,55 @@ def bake_position_tile(source, center, source_rotation, right, up, outward,
                                         .5+normalized.z, 1.0))
             found += 1
     return pixels, found
+
+
+
+def bake_orbit_position_sources(context, sources, frames, resolution):
+    """Produce XYZ tiles in exactly the color orbit atlas index order.
+
+    This is an opt-in experimental and expensive offline bake. The BVH is
+    built ONCE per object; no source geometry is needed to display the result.
+    """
+    from .orbit import AZIMUTH_COUNT, ELEVATION_COUNT, orbit_basis
+    from .capture import object_frame
+    from .layout import atlas_grid
+    if len(sources) != 1 or len(frames) != 1:
+        raise ValueError('Experimental XYZ orbit supports one source')
+    if resolution > 128:
+        raise ValueError('XYZ orbit development is limited to 128px tiles')
+    atlas_grid(AZIMUTH_COUNT * ELEVATION_COUNT, resolution)
+    source = sources[0]
+    center, span, rotation = frames[0]
+    scene_camera = context.scene.camera
+    if scene_camera is None:
+        raise ValueError('XYZ orbit requires a scene camera')
+    perspective = scene_camera.data.type == 'PERSP'
+    if scene_camera.data.type not in {'PERSP', 'ORTHO'}:
+        raise ValueError('XYZ orbit requires PERSP or ORTHO camera')
+    camera_distance = (scene_camera.matrix_world.translation - center).length
+    if not perspective:
+        _center, side, _rotation = object_frame(source)
+        camera_distance = max(side*3.0, camera_distance)
+    if camera_distance <= .001:
+        raise ValueError('Camera must be outside source center')
+    depsgraph = context.evaluated_depsgraph_get()
+    bvh = BVHTree.FromObject(source, depsgraph)
+    if bvh is None:
+        raise ValueError('Could not construct source BVH')
+    tiles = []
+    for elevation in range(ELEVATION_COUNT):
+        first_pole_tile = None
+        for azimuth in range(AZIMUTH_COUNT):
+            if elevation in (0, ELEVATION_COUNT - 1) and azimuth:
+                # The polar capture basis is canonical: byte-identical XYZ.
+                tiles.append(first_pole_tile)
+                continue
+            right, up, outward = orbit_basis(rotation, azimuth, elevation)
+            tile, _hits = bake_position_tile(
+                source, center, rotation, right, up, outward,
+                span, camera_distance, resolution,
+                perspective=perspective, depsgraph=depsgraph, bvh=bvh)
+            if elevation in (0, ELEVATION_COUNT - 1):
+                first_pole_tile = tile
+            tiles.append(tile)
+    return tiles

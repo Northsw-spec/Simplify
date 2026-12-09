@@ -8,7 +8,7 @@ values with zero-filled transparent pixels.  Preserve original tiles.
 from array import array
 
 
-def pad_transparent_channels(pixels, resolution, radius=1, data=False):
+def pad_transparent_channels(pixels, resolution, radius=1, data=False, position=False):
     """Return a new RGBA tile, extending occupied surface values into empty RGB.
 
     This is a conservative post-capture extrapolation.  Extrapolated pixels
@@ -49,7 +49,9 @@ def pad_transparent_channels(pixels, resolution, radius=1, data=False):
             if src>=0:
                 result[at]=original[src]
                 result[at+1]=original[src+1]
-                if not data:
+                if not data or position:
+                    # In XYZ atlases B contains a real spatial coordinate.
+                    # Depth's B is a SECOND-HIT validity flag: do not copy it.
                     result[at+2]=original[src+2]
                 # For depth EXR, B is second-surface validity (must not be
                 # expanded). Copy first/second depths but not hit flags.

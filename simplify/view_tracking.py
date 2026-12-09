@@ -18,7 +18,7 @@ _rendering = False
 def _proxies(scene):
     return [obj for obj in scene.objects
             if obj.type == 'MESH'
-            and obj.get('simplify_projection_method') == 'ORBIT'
+            and obj.get('simplify_projection_method') in {'ORBIT','ORBIT_XYZ'}
             and obj.get('simplify_kind') == 'SINGLE_ORBIT_POC']
 
 
@@ -109,7 +109,7 @@ def _on_frame_change(scene, depsgraph=None):
 @persistent
 def _on_load(_dummy):
     try:
-        if any(obj.get('simplify_projection_method') == 'ORBIT'
+        if any(obj.get('simplify_projection_method') in {'ORBIT','ORBIT_XYZ'}
                for obj in bpy.data.objects):
             ensure_view_tracking()
     except (AttributeError, ReferenceError):

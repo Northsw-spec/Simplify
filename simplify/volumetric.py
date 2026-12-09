@@ -392,10 +392,15 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
         anchor.hide_render = True
         anchor.hide_set(True)
 
-        if projection_method == 'ORBIT':
+        if projection_method in {'ORBIT', 'ORBIT_XYZ'}:
             from .orbit import make_orbit_material
+            distance = (camera.matrix_world.translation - center).length
             material = make_orbit_material(
-                image, center, rotation, source_index, source_count, resolution, side)
+                image, center, rotation, source_index, source_count,
+                resolution, side, position_image=(
+                    depth_image if projection_method == 'ORBIT_XYZ' else None),
+                camera_distance=distance,
+                capture_perspective=camera.data.type == 'PERSP')
         elif projection_method == 'VIRTUAL3':
             from .virtual_planes_nodes import make_virtual_planes_material
             material = make_virtual_planes_material(
@@ -410,7 +415,7 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
         mesh.from_pydata([(-1, -1, 0), (1, -1, 0),
                           (1, 1, 0), (-1, 1, 0)], [], [(0, 1, 2, 3)])
         mesh.materials.append(material)
-        if projection_method == 'ORBIT':
+        if projection_method in {'ORBIT', 'ORBIT_XYZ'}:
             uv_layer = mesh.uv_layers.new(name='Simplify Orbit Card')
             for polygon in mesh.polygons:
                 for loop_idx in polygon.loop_indices:
@@ -421,7 +426,7 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
         proxy = bpy.data.objects.new('Simplify_' + source.name, mesh)
         source_collection.objects.link(proxy)
         proxy.matrix_world = matrix @ uniform
-        if projection_method == 'ORBIT':
+        if projection_method in {'ORBIT', 'ORBIT_XYZ'}:
             # Scene-camera TRACK_TO conflicts with the user's free VIEW_3D
             # navigation and can expose a quad edge in viewport orbit.
             # Use explicit quaternion alignment from the active viewport,
@@ -436,7 +441,7 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
             track.up_axis = 'UP_Y'
         proxy['simplify_anchor'] = anchor.name
         proxy['simplify_source'] = source.name
-        proxy['simplify_kind'] = ('SINGLE_ORBIT_POC' if projection_method == 'ORBIT'
+        proxy['simplify_kind'] = ('SINGLE_ORBIT_POC' if projection_method in {'ORBIT', 'ORBIT_XYZ'}
                                   else ('SINGLE_VIRTUAL3_POC' if projection_method == 'VIRTUAL3'
                                         else 'SINGLE_RAYBOX_POC'))
         proxy['simplify_projection_method'] = projection_method
@@ -444,9 +449,10 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
         proxy['simplify_refine_steps'] = refine_steps if projection_method == 'DEPTH_MARCH' else 0
         proxy['simplify_multiview_steps'] = fusion_steps if projection_method == 'DEPTH_MARCH' else 0
         proxy['simplify_layer_window'] = bool(layer_window and projection_method == 'DEPTH_MARCH')
-        proxy['simplify_version'] = '0.3.14' if projection_method == 'ORBIT' else (
+        proxy['simplify_version'] = '0.3.15' if projection_method == 'ORBIT_XYZ' else (
+            '0.3.14' if projection_method == 'ORBIT' else '0.3.8') if projection_method in {'ORBIT', 'ORBIT_XYZ'} else (
             '0.3.9' if projection_method == 'VIRTUAL3' else '0.3.8')
-        if projection_method == 'ORBIT':
+        if projection_method in {'ORBIT', 'ORBIT_XYZ'}:
             from .view_tracking import ensure_view_tracking
             ensure_view_tracking()
         return proxy

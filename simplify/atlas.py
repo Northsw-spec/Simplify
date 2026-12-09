@@ -11,15 +11,18 @@ from .layout import atlas_grid
 from .edge_padding import pad_transparent_channels
 
 
-def make_atlas(tiles, resolution, data=False):
+def make_atlas(tiles, resolution, data=False, position=False):
     """Return a packed Blender RGBA image; no external asset path is required."""
+    if position and not data:
+        raise ValueError('Position atlases require floating-point storage')
     count = len(tiles)
     columns, rows = atlas_grid(count, resolution)
     width, height = columns * resolution, rows * resolution
     pixels = array('f', [0.0]) * (width * height * 4)
     row_width = resolution * 4
     for index, raw_tile in enumerate(tiles):
-        tile = pad_transparent_channels(raw_tile, resolution, radius=1, data=data)
+        tile = pad_transparent_channels(raw_tile, resolution, radius=1, data=data,
+                                        position=position)
         if len(tile) != resolution * resolution * 4:
             raise ValueError("Tile %d has an invalid pixel count" % index)
         origin_x = (index % columns) * resolution
@@ -36,6 +39,8 @@ def make_atlas(tiles, resolution, data=False):
         if data:
             image.colorspace_settings.name = 'Non-Color'
         image['simplify_owned_atlas'] = True
+        if position:
+            image['simplify_atlas_kind'] = 'XYZ_FIRST_HIT_32F'
         image['simplify_atlas_storage'] = 'FLOAT32_EXR' if data else 'RGBA8_PNG'
         image.pixels.foreach_set(pixels)
         image.update()

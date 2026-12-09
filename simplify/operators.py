@@ -15,6 +15,7 @@ from .geometry import make_material, make_proxy
 from .volumetric import make_volumetric_proxy
 from .orbit import capture_orbit_sources, VIEWS_PER_SOURCE
 from .layout import atlas_grid
+from .baked_correspondence import bake_orbit_position_sources
 from .identity import match_source, unique_source_id, SOURCE_UID
 
 MAX_SOURCES = 8
@@ -121,14 +122,18 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
             self.report({'ERROR'}, 'Unhide source objects for rendering before generating')
             return {'CANCELLED'}
         settings = context.scene.simplify_settings
-        single = settings.geometry_mode in {'SINGLE', 'VIRTUAL3', 'ORBIT'}
+        single = settings.geometry_mode in {'SINGLE', 'VIRTUAL3', 'ORBIT', 'ORBIT_XYZ'}
         virtual3 = settings.geometry_mode == 'VIRTUAL3'
-        orbit = settings.geometry_mode == 'ORBIT'
+        orbit = settings.geometry_mode in {'ORBIT', 'ORBIT_XYZ'}
+        xyz_orbit = settings.geometry_mode == 'ORBIT_XYZ'
         if single and context.scene.camera is None:
             self.report({'ERROR'}, 'Single plane requires an active scene camera')
             return {'CANCELLED'}
         resolution = int(settings.tile_resolution)
         if orbit:
+            if xyz_orbit and resolution > 128:
+                self.report({'ERROR'}, 'Experimental XYZ orbit requires 128 px tiles')
+                return {'CANCELLED'}
             if len(sources) != 1:
                 self.report({'ERROR'}, 'Research orbit mode currently supports one source at a time')
                 return {'CANCELLED'}
@@ -157,8 +162,14 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
             tiles, frames = (capture_orbit_sources if orbit else capture_sources)(
                 context, sources, resolution, settings.render_samples)
             image = make_atlas(tiles, resolution)
+            if xyz_orbit:
+                position_tiles = bake_orbit_position_sources(
+                    context, sources, frames, resolution)
+                depth_image = make_atlas(position_tiles, resolution,
+                                         data=True, position=True)
             if single and orbit:
-                projection_methods = ['ORBIT'] * len(sources)
+                projection_methods = [
+                    'ORBIT_XYZ' if xyz_orbit else 'ORBIT'] * len(sources)
             elif single and virtual3:
                 # The minimal shader uses only the beauty atlas, not depth or
                 # heavyweight preflight. Existing depth modes remain opt-in.
