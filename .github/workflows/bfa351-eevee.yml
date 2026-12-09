@@ -12,12 +12,14 @@ on:
       - scripts/smoke_orbit_envelope_bfa.py
       - scripts/smoke_orbit_ortho_bfa.py
       - scripts/smoke_orbit_shell_zoom_bfa.py
+      - scripts/smoke_orbit_center_bfa.py
       - scripts/qa_orbit_xyz_ab_bfa.py
       - scripts/qa_suzanne_eevee_bfa.py
       - scripts/qa_orbit_p0_suzanne_bfa.py
       - simplify/orbit.py
       - simplify/baked_correspondence.py
       - simplify/orbit_confidence_math.py
+      - simplify/orbit_near_center_math.py
       - simplify/atlas.py
       - simplify/edge_padding.py
       - simplify/view_tracking.py
@@ -111,6 +113,13 @@ jobs:
           xvfb-run -a -s '-screen 0 1280x720x24' \
             "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
             --python scripts/smoke_orbit_shell_zoom_bfa.py
+      - name: P0 perspective source-center crossing and view direction smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/smoke_orbit_center_bfa.py
       - name: Suzanne 310/320-degree actual ORBIT versus ORBIT_XYZ A/B in real EEVEE
         shell: bash
         run: |

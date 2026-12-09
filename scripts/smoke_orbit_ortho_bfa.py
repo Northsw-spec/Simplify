@@ -86,10 +86,15 @@ with tempfile.TemporaryDirectory(prefix='simplify_ortho_orbit_') as output:
             bpy.data.images.remove(img)
 
 assert all(p[3]>.85 for p in values.values()), 'No center coverage'
-assert values[-10][0]>values[0][0]>values[10][0], (
-    'Ortho view selection ignored camera-only rotation', values)
-assert values[-10][0]-values[10][0]>.07, (
+# A directional atlas lets us validate ABSOLUTE capture orientation,
+# not merely that the color changes. Before the sign correction the
+# camera showed the reverse of these expected capture directions.
+assert values[10][0]>values[0][0]>values[-10][0], (
+    'Ortho atlas source direction is reversed or stale', values)
+assert values[10][0]-values[-10][0]>.07, (
     'Ortho view-change response too weak', values)
+assert values[-10][0]<.46 and values[10][0]>.54, (
+    'Expected sign of camera world +X for +10 degree yaw', values)
 assert abs(values[0][0]-.5)<.02
 assert tuple(tuple(row) for row in proxy.matrix_world)==initial_transform
 print('SIMPLIFY_ORTHO_FIXED_CAMERA_VIEW_ROTATION_PASS', values, flush=True)

@@ -116,8 +116,8 @@ try:
             assert mat['simplify_envelope_near_clip_margin']==.25
             assert mat.blend_method=='BLEND'
             assert mat['simplify_projection_revision']==(
-                'XYZ_STATIC_RAY_ENVELOPE_2'
-                if 'XYZ' in mode else 'STATIC_RAY_ENVELOPE_2')
+                'XYZ_STATIC_RAY_ENVELOPE_3'
+                if 'XYZ' in mode else 'STATIC_RAY_ENVELOPE_3')
             assert sum(n.type=='TEX_IMAGE' for n in mat.node_tree.nodes)==(
                 24 if 'XYZ' in mode else 4)
             matrix_before=tuple(tuple(v for v in row) for row in proxy.matrix_world)

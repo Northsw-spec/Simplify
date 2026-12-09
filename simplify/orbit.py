@@ -176,7 +176,11 @@ def make_orbit_material(image, center, source_rotation,
         view_back.vector_type = 'VECTOR'
         view_back.convert_from = 'CAMERA'
         view_back.convert_to = 'WORLD'
-        view_back.inputs['Vector'].default_value = (0., 0., 1.)
+        # Bforartists 3.5.1 EEVEE maps CAMERA (0,0,+1) to
+        # the camera FORWARD world axis (measured in target renderer).
+        # Camera BACK / outward is therefore local -Z for this shader node.
+        # This also fixes the earlier ORTHO atlas choosing the reverse side.
+        view_back.inputs['Vector'].default_value = (0., 0., -1.)
         rotate = nodes.new('ShaderNodeVectorRotate')
         rotate.rotation_type = 'EULER_XYZ'
         rotate.inputs['Rotation'].default_value = source_rotation.inverted().to_euler()
@@ -185,7 +189,39 @@ def make_orbit_material(image, center, source_rotation,
         # selects the visible source direction, even if position is fixed.
         # This also follows free orthographic VIEW_3D rotations without a
         # Python tracker or camera translation.
-        links.new((delta.outputs['Vector'] if capture_perspective
+        # A camera passing through the object center has delta == 0.
+        # Normalizing delta becomes undefined there: atlas selection can
+        # jump, and the virtual billboard plane collapses onto the eye.
+        # Blend toward actual camera orientation WITH a C1-smooth fade
+        # inside the shell, while leaving every normal-distance view
+        # mathematically identical to the existing measured shader.
+        near_center_offset = 0.0
+        selection_direction = delta.outputs['Vector']
+        if capture_perspective and static_envelope:
+            safe_radius = envelope_half_extent * .65
+            camera_range = nodes.new('ShaderNodeVectorMath')
+            camera_range.operation = 'LENGTH'
+            links.new(delta.outputs['Vector'], camera_range.inputs[0])
+            near_t = f('MAXIMUM', 0., f('MINIMUM', 1.,
+                f('SUBTRACT', 1., f('DIVIDE', camera_range.outputs['Value'],
+                                                   safe_radius))))
+            near_t2 = f('MULTIPLY', near_t, near_t)
+            near_fade = f('MULTIPLY', near_t2, f('SUBTRACT', 3.,
+                                             f('MULTIPLY', 2., near_t)))
+            safe_extension = f('MULTIPLY', safe_radius, near_fade)
+            # When the eye reaches center, select the camera's OUTWARD
+            # direction and put the virtual plane in front of the eye.
+            near_center_offset = f('MULTIPLY', -1., safe_extension)
+            near_axis = nodes.new('ShaderNodeVectorMath')
+            near_axis.operation = 'SCALE'
+            links.new(view_back.outputs['Vector'], near_axis.inputs[0])
+            links.new(safe_extension, near_axis.inputs[3])
+            selection = nodes.new('ShaderNodeVectorMath')
+            selection.operation = 'ADD'
+            links.new(delta.outputs['Vector'], selection.inputs[0])
+            links.new(near_axis.outputs['Vector'], selection.inputs[1])
+            selection_direction = selection.outputs['Vector']
+        links.new((selection_direction if capture_perspective
                    else view_back.outputs['Vector']), rotate.inputs['Vector'])
         norm = nodes.new('ShaderNodeVectorMath')
         norm.operation = 'NORMALIZE'
@@ -256,7 +292,12 @@ def make_orbit_material(image, center, source_rotation,
                 links.new(rhs, dot_node.inputs[1])
                 return dot_node.outputs['Value']
 
-            numerator = f('MULTIPLY', -1.,
+            # Shift the virtual billboard plane toward the source's
+            # forward half-space when the camera is inside the source.
+            # Q now stays a finite distance in front of the eye at
+            # delta=0; unlike a plane exactly through the eye, it cannot
+            # reduce all image pixels to the same point or vanish.
+            numerator = f('SUBTRACT', near_center_offset,
                 envelope_dot(envelope_rel.outputs['Vector'],
                              view_back.outputs['Vector']))
             denominator = envelope_dot(geometry.outputs['Incoming'],
@@ -657,6 +698,11 @@ def make_orbit_material(image, center, source_rotation,
         material['simplify_envelope_camera_side_gate'] = bool(static_envelope)
         material['simplify_envelope_near_clip_margin'] = (
             .25 if static_envelope else 0.0)
+        material['simplify_near_center_fallback'] = bool(
+            static_envelope and capture_perspective)
+        material['simplify_near_center_radius'] = (
+            envelope_half_extent * .65 if
+            static_envelope and capture_perspective else 0.0)
         material['simplify_color_texture_nodes'] = (
             24 if position_image is not None else 4)
         material['simplify_position_map'] = position_image is not None
@@ -669,8 +715,8 @@ def make_orbit_material(image, center, source_rotation,
             XYZ_EDGE_FEATHER_PIXELS if position_image is not None else 0.0)
         material['simplify_orbit_views'] = VIEWS_PER_SOURCE
         material['simplify_projection_revision'] = (
-            'XYZ_STATIC_RAY_ENVELOPE_2' if static_envelope and position_image is not None
-            else 'STATIC_RAY_ENVELOPE_2' if static_envelope
+            'XYZ_STATIC_RAY_ENVELOPE_3' if static_envelope and position_image is not None
+            else 'STATIC_RAY_ENVELOPE_3' if static_envelope
             else 'XYZ_RESIDUAL_CONFIDENCE_2' if position_image is not None
             else 'POLE_CANONICAL_REPROJECT_3')
         material['simplify_pole_captures_per_pole'] = 1
