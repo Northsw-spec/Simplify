@@ -1,4 +1,4 @@
-"""A/B real Bforartists EEVEE image comparison: production ORBIT vs ORBIT_XYZ.
+"""A/B real Bforartists EEVEE image comparison: both quad and static-envelope modes.
 
 Uses two genuine 128px EEVEE captures of Suzanne at azimuth 310/320 degrees
 and elevation 22.5 degrees. One target view is rendered at 315 degrees with
@@ -161,7 +161,7 @@ try:
     ):
         proxy=make_volumetric_proxy(
             source,(center,span,rotation),color_atlas,
-            xyz_atlas if mode=='ORBIT_XYZ' else None,
+            xyz_atlas if 'XYZ' in mode else None,
             0,1,resolution,camera,mode,16)
         assert len(proxy.data.polygons)==(
             6 if mode.endswith('ENVELOPE') else 1)
@@ -170,6 +170,12 @@ try:
             assert proxy['simplify_kind']=='STATIC_ORBIT_ENVELOPE_POC'
             assert proxy.active_material['simplify_static_ray_envelope']
         assert proxy['simplify_projection_method']==mode
+        assert bool(proxy.active_material.get('simplify_position_map',False)) == (
+            'XYZ' in mode), ('A/B fixture did not attach the XYZ atlas',mode)
+        assert sum(n.type=='TEX_IMAGE'
+                   for n in proxy.active_material.node_tree.nodes)==(
+            24 if 'XYZ' in mode else 4), (
+            'A/B fixture built the wrong shader',mode)
         aim(r,u,o)
         _align(scene,camera.matrix_world.to_quaternion())
         bpy.context.view_layer.update()
