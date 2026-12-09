@@ -8,6 +8,7 @@ on:
       - scripts/smoke_virtual_bfa.py
       - scripts/smoke_orbit_billboard_bfa.py
       - scripts/qa_suzanne_eevee_bfa.py
+      - scripts/qa_orbit_p0_suzanne_bfa.py
       - simplify/orbit.py
       - simplify/view_tracking.py
       - simplify/__init__.py
@@ -65,13 +66,13 @@ jobs:
           xvfb-run -a -s '-screen 0 1280x720x24' \
             "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
             --python scripts/smoke_orbit_billboard_bfa.py
-      - name: Suzanne 7-angle orbit versus original geometry
+      - name: Focused Suzanne ORBIT, bin/seam/pole geometry and fidelity diagnostics
         shell: bash
         run: |
           set -euo pipefail
           xvfb-run -a -s '-screen 0 1280x720x24' \
             "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
-            --python scripts/qa_suzanne_eevee_bfa.py
+            --python scripts/qa_orbit_p0_suzanne_bfa.py
       - name: Retain visual evidence even when gate fails
         if: always()
         uses: actions/upload-artifact@v4
@@ -80,5 +81,5 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
           path: |
-            qa_suzanne_eevee/metrics.json
-            qa_suzanne_eevee/*.png
+            qa_orbit_p0/metrics.json
+            qa_orbit_p0/*.png

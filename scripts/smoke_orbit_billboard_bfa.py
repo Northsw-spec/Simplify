@@ -75,7 +75,15 @@ assert len(proxy.data.polygons) == 1, 'Expected exactly one physical quad'
 assert not any(c.type == 'TRACK_TO' for c in proxy.constraints), (
     'ORBIT must not be constrained only to the scene camera')
 mat = proxy.active_material
-assert mat['simplify_projection_revision'] == 'POLE_ROLL_REPROJECT_2'
+assert mat['simplify_projection_revision'] == 'POLE_CANONICAL_REPROJECT_3'
+assert mat['simplify_pole_captures_per_pole'] == 1
+for pole in (0, ELEVATION_COUNT - 1):
+    canonical = orbit_basis(rotation, 0, pole)
+    for azimuth in range(1, AZIMUTH_COUNT):
+        rotated = orbit_basis(rotation, azimuth, pole)
+        for vec_a, vec_b in zip(canonical, rotated):
+            assert (vec_a - vec_b).length < 1e-6, (
+                'Polar basis changes with undefined azimuth', pole, azimuth)
 assert mat.blend_method == 'BLEND', 'Orbit must not have hard alpha clip'
 assert len([n for n in mat.node_tree.nodes if n.type == 'TEX_IMAGE']) == 4
 source.hide_render = True
@@ -120,12 +128,20 @@ try:
         seam_r = sample(.2, 0, directory)
         polar_l = sample(0, 89.9, directory)
         polar_r = sample(90, 89.9, directory)
+        south_l = sample(0, -89.9, directory)
+        south_r = sample(90, -89.9, directory)
+        bin_l = sample(9.8, 0, directory)
+        bin_r = sample(10.2, 0, directory)
         assert abs(front[1]-back[1]) > .12, ('front/back not distinct', front,back)
         assert abs(north[2]-south[2]) > .12, ('north/south not distinct',north,south)
         assert max(abs(a-b) for a,b in zip(seam_l,seam_r)) < .07, (
             'seam jump',seam_l,seam_r)
         assert max(abs(a-b) for a,b in zip(polar_l,polar_r)) < .08, (
-            'pole jump',polar_l,polar_r)
+            'north pole jump', polar_l, polar_r)
+        assert max(abs(a-b) for a,b in zip(south_l,south_r)) < .08, (
+            'south pole jump', south_l, south_r)
+        assert max(abs(a-b) for a,b in zip(bin_l,bin_r)) < .05, (
+            'azimuth tile boundary jump', bin_l, bin_r)
         print('SIMPLIFY_ORBIT_POLE_ROLL_SMOKE_PASS', front, back,
               north, south, flush=True)
 finally:
