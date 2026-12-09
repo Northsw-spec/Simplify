@@ -6,13 +6,16 @@ This is structural T1, NOT a pixel-fidelity or full-orbit test.
 """
 import pathlib
 import sys
+import tempfile
 
 import bpy
 from mathutils import Matrix
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from simplify.virtual_planes_nodes import make_virtual_planes_material
-from simplify.layout import atlas_grid
+from simplify.layout import atlas_grid, FACES
+from simplify.capture import face_camera_rotation
+from simplify.projection import FACE_BASIS
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -22,7 +25,20 @@ columns, rows = atlas_grid(6, resolution)
 image = bpy.data.images.new('Virtual3 Fixture',
                             width=columns * resolution,
                             height=rows * resolution, alpha=True)
-image.pixels = [1.0, 0.2, 0.1, 1.0] * (image.size[0] * image.size[1])
+
+# Distinct RGB fingerprint per face; each atlas tile has a constant color.
+face_colors = ((1., 0., 0.), (0., 1., 0.), (0., 0., 1.),
+               (1., 1., 0.), (0., 1., 1.), (1., 0., 1.))
+width, height = image.size
+pixel_data = [0.0] * (width * height * 4)
+for face_index, color in enumerate(face_colors):
+    x0 = (face_index % columns) * resolution
+    y0 = (face_index // columns) * resolution
+    for y in range(y0, y0 + resolution):
+        for x in range(x0, x0 + resolution):
+            at = 4 * (y * width + x)
+            pixel_data[at:at+4] = (*color, 1.0)
+image.pixels = pixel_data
 anchor = bpy.data.objects.new('Virtual3 Reference', None)
 scene.collection.objects.link(anchor)
 mat = make_virtual_planes_material(image, anchor, Matrix.Identity(4).to_quaternion(), 0, 1, resolution)
@@ -52,5 +68,27 @@ scene.render.resolution_x = 32
 scene.render.resolution_y = 32
 scene.render.resolution_percentage = 100
 scene.render.image_settings.file_format = 'PNG'
-bpy.ops.render.render(write_still=False)
-print('SIMPLIFY_VIRTUAL3_SMOKE_OK — structural graph and 32px EEVEE render; no fidelity assertion')
+
+scene.render.film_transparent = True
+scene.render.image_settings.color_mode = 'RGBA'
+scene.view_settings.view_transform = 'Standard'
+identity = Matrix.Identity(4).to_quaternion()
+with tempfile.TemporaryDirectory(prefix='simplify_virtual3_') as output:
+    for index, face in enumerate(FACES):
+        outward = FACE_BASIS[face][0]
+        camera.location = tuple(4.0 * v for v in outward)
+        camera.rotation_euler = face_camera_rotation(identity, face).to_euler()
+        scene.render.filepath = str(pathlib.Path(output) / (face + '.png'))
+        bpy.ops.render.render(write_still=True)
+        result = bpy.data.images.load(scene.render.filepath, check_existing=False)
+        try:
+            w, h = result.size
+            center = 4 * ((h//2) * w + (w//2))
+            rgba = tuple(result.pixels[center + k] for k in range(4))
+            assert rgba[3] > .5, (face, 'opaque center expected', rgba)
+            assert all(abs(a-b) < .30 for a,b in zip(rgba[:3], face_colors[index])), (
+                face, 'wrong virtual face / atlas color', rgba, face_colors[index])
+        finally:
+            bpy.data.images.remove(result)
+print('SIMPLIFY_VIRTUAL3_SMOKE_OK — 6 axis-view EEVEE colors and single-lookup graph')
+

@@ -36,8 +36,9 @@ better performance. A render completing does not prove visual correctness.
   New tests compare 2,000 deterministic interior rays with the independent
   slab/AABB entry oracle and cover six axis orientations.
 - **T1 Bforartists:** `bforartists -b --factory-startup --python-exit-code 1
-  --python scripts/smoke_virtual_bfa.py`. Checks shader construction,
-  one atlas node, and a 32px EEVEE render. **NOT RUN in current environment.**
+  --python scripts/smoke_virtual_bfa.py`. Checks shader construction, one atlas node and six color-coded axis-view
+  32px EEVEE renders (PNG center-pixel color/alpha assertions). This does **not**
+  validate off-axis fidelity. **NOT RUN in current environment.**
 - **T2 image fidelity (BLOCKING):** generate one VIRTUAL3 impostor of the six-
   color cube, Suzanne, rotated ellipsoid and thin/transparent objects; compare
   original and proxy at front, 35, 40, 45, 50, 55 degrees and 360-degree
