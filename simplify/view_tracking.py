@@ -4,15 +4,17 @@ The tracked quaternion is the actual viewport orientation, including roll.
 Unlike a fixed world-up TRACK_TO it has no polar singularity, and unlike a
 scene-camera constraint it can follow free (non-camera) viewport orbit.
 
-Viewport updates are best-effort while the add-on is loaded: a Blender 3.5
-timer is not a GPU per-view billboard. Multi-viewport simultaneous alignment
-is not solved; do not claim absolute P0 acceptance on this basis alone.
+Viewport updates use Blender RNA notifications with a 60 Hz timer fallback.
+Neither mechanism is a GPU per-view billboard or proof of zero-latency redraw.
+Multi-viewport simultaneous alignment is not solved; do not claim absolute
+P0 acceptance on this basis alone.
 """
 import bpy
 from bpy.app.handlers import persistent
 
 _INTERVAL = 1.0 / 60.0
 _rendering = False
+_MSGBUS_OWNER = object()  # Tracks precisely this add-on's RNA subscriptions.
 
 
 def _proxies(scene):
@@ -84,6 +86,46 @@ def ensure_view_tracking():
         bpy.app.timers.register(_viewport_tick, first_interval=_INTERVAL)
 
 
+def _on_view_rna_change():
+    """Update immediately on a View3D rotation change, not only after timer.
+
+    Blender's msgbus does not guarantee callbacks for every modal navigation
+    update on every platform; the timer remains a fallback. It also cannot
+    independently orient one mesh for simultaneous different viewports.
+    """
+    if _rendering or bpy.app.background:
+        return
+    try:
+        scene = bpy.context.scene
+        if scene is None or not _proxies(scene):
+            return
+        _align(scene, _view_rotation(scene))
+        # Request redraw of affected viewport areas after alignment.
+        manager = bpy.context.window_manager
+        for window in list(getattr(manager, 'windows', ())):
+            if window.screen is None:
+                continue
+            for area in window.screen.areas:
+                if area.type == 'VIEW_3D':
+                    area.tag_redraw()
+    except (AttributeError, ReferenceError, RuntimeError):
+        return
+
+
+def _subscribe_view_changes():
+    """Subscribe on register and again after file loading (never duplicate)."""
+    if bpy.app.background:
+        return
+    bpy.msgbus.clear_by_owner(_MSGBUS_OWNER)
+    for prop in ('view_rotation', 'view_perspective'):
+        bpy.msgbus.subscribe_rna(
+            key=(bpy.types.RegionView3D, prop),
+            owner=_MSGBUS_OWNER,
+            args=(),
+            notify=_on_view_rna_change,
+        )
+
+
 @persistent
 def _on_render_pre(scene):
     global _rendering
@@ -109,6 +151,7 @@ def _on_frame_change(scene, depsgraph=None):
 @persistent
 def _on_load(_dummy):
     try:
+        _subscribe_view_changes()
         if any(obj.get('simplify_projection_method') in {'ORBIT','ORBIT_XYZ'}
                for obj in bpy.data.objects):
             ensure_view_tracking()
@@ -133,6 +176,7 @@ def register():
 
 
 def unregister():
+    bpy.msgbus.clear_by_owner(_MSGBUS_OWNER)
     if bpy.app.timers.is_registered(_viewport_tick):
         bpy.app.timers.unregister(_viewport_tick)
     for handler_list, callback in _HANDLERS:
