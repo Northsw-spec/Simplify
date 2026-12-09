@@ -52,9 +52,13 @@ try:
         if mode == 'SINGLE':
             assert proxy.get('simplify_anchor') in bpy.data.objects
             assert len(proxy.constraints) == 1
+        # Rename source while it is hidden: UUID restoration must still work.
+        cube.name = 'RenamedAfterBake_' + mode
         assert bpy.ops.simplify.restore() == {'FINISHED'}
         assert not cube.hide_render
         assert proxy.name not in bpy.data.objects
+        assert not any(obj.get('simplify_owned_anchor') for obj in bpy.data.objects)
+        assert not any(img.get('simplify_owned_atlas') for img in bpy.data.images)
     print('SIMPLIFY_SMOKE_OK')
 finally:
     simplify.unregister()

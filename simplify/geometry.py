@@ -21,6 +21,7 @@ def make_material(image):
     material.blend_method = 'CLIP'
     material.alpha_threshold = 0.12
     material.use_backface_culling = False
+    material['simplify_mode'] = 'TRIPLANAR_PROTOTYPE'
     nodes = material.node_tree.nodes
     nodes.clear()
     links = material.node_tree.links
@@ -72,6 +73,7 @@ def make_proxy(source, frame, material, source_index, source_count, resolution):
     uv_faces_front = []
     uv_faces_back = []
 
+    # Each quad has two views, giving all six capture directions with 3 polygons.
     for pos_name, neg_name in (("POS_X", "NEG_X"),
                                ("POS_Y", "NEG_Y"),
                                ("POS_Z", "NEG_Z")):

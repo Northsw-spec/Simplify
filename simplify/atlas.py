@@ -31,8 +31,10 @@ def make_atlas(tiles, resolution):
                                  alpha=True, float_buffer=False)
     try:
         image.alpha_mode = 'STRAIGHT'
+        image['simplify_owned_atlas'] = True
         image.pixels.foreach_set(pixels)
         image.update()
+        # Pack from an actual PNG so that the texture survives a saved .blend.
         with tempfile.TemporaryDirectory(prefix="simplify_atlas_") as workdir:
             filepath = os.path.join(workdir, "atlas.png")
             image.filepath_raw = filepath

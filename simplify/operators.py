@@ -9,6 +9,7 @@ from .atlas import make_atlas
 from .capture import capture_sources
 from .geometry import make_material, make_proxy
 from .volumetric import make_volumetric_proxy
+from .identity import match_source, unique_source_id, SOURCE_UID
 
 MAX_SOURCES = 8
 
@@ -21,6 +22,31 @@ def _get_sources(proxy):
             return []
     source = proxy.get('simplify_source')
     return [source] if source else []
+
+
+def _get_source_uids(proxy):
+    if 'simplify_source_uids_json' in proxy:
+        try:
+            return list(json.loads(proxy['simplify_source_uids_json']))
+        except (ValueError, TypeError):
+            return []
+    return [proxy.get('simplify_source_uid')] if proxy.get('simplify_source_uid') else []
+
+
+def _resolve_sources(proxy):
+    names = _get_sources(proxy)
+    uids = _get_source_uids(proxy)
+    if not uids:
+        uids = [None] * len(names)
+    if len(uids) != len(names):
+        return None  # Corrupt source metadata: do not remove the proxy.
+    resolved = []
+    for uid, name in zip(uids, names):
+        source = match_source(uid, name, bpy.data.objects)
+        if source is None:
+            return None
+        resolved.append(source)
+    return resolved
 
 
 def _restore_source(source):
@@ -39,6 +65,13 @@ def _remove_proxy(proxy):
     Other objects, including original user meshes, are never removed here.
     """
     anchor_name = proxy.get('simplify_anchor')
+    owned_atlases = []
+    for material in proxy.data.materials if proxy.type == 'MESH' else []:
+        if material is not None and material.use_nodes:
+            for node in material.node_tree.nodes:
+                if node.type == 'TEX_IMAGE' and node.image is not None:
+                    if node.image.get('simplify_owned_atlas'):
+                        owned_atlases.append(node.image)
     mesh = proxy.data if proxy.type == 'MESH' else None
     mat = proxy.active_material if mesh is not None else None
     bpy.data.objects.remove(proxy, do_unlink=True)
@@ -50,6 +83,9 @@ def _remove_proxy(proxy):
         anchor = bpy.data.objects.get(anchor_name)
         if anchor is not None and anchor.get('simplify_owned_anchor'):
             bpy.data.objects.remove(anchor, do_unlink=True)
+    for image in set(owned_atlases):
+        if image.users == 0:
+            bpy.data.images.remove(image)
 
 
 class SIMPLIFY_OT_generate(bpy.types.Operator):
@@ -102,7 +138,16 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
                     proxy = make_proxy(source, frames[index], material,
                                        index, len(sources), resolution)
                 proxies.append(proxy)
+            reserved_ids = set()
             for source, proxy in zip(sources, proxies):
+                uid = unique_source_id(source, bpy.data.objects)
+                # Handle two copied sources selected in one operation.
+                while uid in reserved_ids:
+                    import uuid
+                    uid = uuid.uuid4().hex
+                reserved_ids.add(uid)
+                source[SOURCE_UID] = uid
+                proxy['simplify_source_uid'] = uid
                 source['simplify_prior_hide_render'] = bool(source.hide_render)
                 source['simplify_prior_hide_viewport'] = bool(source.hide_get())
                 source['simplify_proxy'] = proxy.name
@@ -146,19 +191,25 @@ class SIMPLIFY_OT_restore(bpy.types.Operator):
     def execute(self, context):
         proxies = [obj for obj in context.selected_objects if obj.get('simplify_kind')]
         restored = []
+        unresolved = 0
         for proxy in proxies:
-            for name in _get_sources(proxy):
-                source = bpy.data.objects.get(name)
-                if source is not None:
-                    _restore_source(source)
-                    restored.append(source)
+            originals = _resolve_sources(proxy)
+            if originals is None:
+                unresolved += 1
+                continue  # Fail closed: proxy remains for manual inspection.
+            for source in originals:
+                _restore_source(source)
+                restored.append(source)
             _remove_proxy(proxy)
         for obj in restored:
             obj.select_set(True)
         if restored:
             context.view_layer.objects.active = restored[0]
-        self.report({'INFO'}, 'Restored %d source objects' % len(restored))
-        return {'FINISHED'}
+        if unresolved:
+            self.report({'WARNING'}, '%d impostor(s) kept: unresolved source ID(s)' % unresolved)
+        else:
+            self.report({'INFO'}, 'Restored %d source objects' % len(restored))
+        return {'FINISHED'} if restored else {'CANCELLED'}
 
 
 class SIMPLIFY_OT_join(bpy.types.Operator):
@@ -189,8 +240,14 @@ class SIMPLIFY_OT_join(bpy.types.Operator):
             self.report({'ERROR'}, 'Join requires a shared atlas from the same batch')
             return {'CANCELLED'}
         sources = []
+        source_uids = []
         for proxy in proxies:
-            sources.extend(_get_sources(proxy))
+            originals = _resolve_sources(proxy)
+            if originals is None:
+                self.report({'ERROR'}, 'Unresolved or ambiguous source ID; cannot join')
+                return {'CANCELLED'}
+            sources.extend(obj.name for obj in originals)
+            source_uids.extend(obj.get(SOURCE_UID, '') for obj in originals)
         context.view_layer.objects.active = proxies[0]
         try:
             bpy.ops.object.join()
@@ -199,6 +256,7 @@ class SIMPLIFY_OT_join(bpy.types.Operator):
             return {'CANCELLED'}
         joined = context.view_layer.objects.active
         joined['simplify_sources_json'] = json.dumps(sources)
+        joined['simplify_source_uids_json'] = json.dumps(source_uids)
         for name in sources:
             source = bpy.data.objects.get(name)
             if source is not None:

@@ -1,58 +1,67 @@
-# Simplify — Bforartists 3.5.1 impostor prototype
+# Simplify — experimental impostor add-on for Bforartists 3.5.1
 
-**Status: experimental v0.1.0, not a feature-complete or visually identical recreation of Imposter Cards: Nacho Time.**
+**Status: v0.2.0 development prototype, NOT validated in Bforartists 3.5.1, and NOT an identical reimplementation of Imposter Cards: Nacho Time.**
 
-Simplify currently creates **three intersecting, two-sided polygon cards** from selected meshes. The cards use a shared, packed RGBA atlas containing **six orthographic Eevee captures for each source mesh**. Selected source objects are hidden rather than destroyed; the add-on can restore them. Capture does not require UVs on the original mesh.
+Simplify generates six orthographic Eevee captures per source object and packs them into one shared RGBA atlas. Two **experimental** impostor variants are available:
 
-## Target
+| Mode | Geometry | Shader | Expected limitations |
+|---|---|---|---|
+| **Three cards (baseline)** | 3 crossed quads | Front/back UV sampling with alpha clip | Plane intersections, lighting baked into captures, orientation artifacts |
+| **Single card (experimental)** | 1 camera-facing quad | Per-fragment ray vs virtual box, six face selection and perspective-aware UV sampling | A box is not a true object depth field; requires scene camera, costly node network, per-source material, no reliable close-up depth/shadows |
 
-Bforartists **3.5.1**, built on Blender **3.5.1** (`bpy` 3.5). Uses the traditional Python add-on API. No Blender 4.x node APIs.
+**Important:** The single-card variant does not use Eevee material-output true displacement. It uses a camera-tracking constraint to orient a physical quad and a shader that simulates virtual cuboid sides. It is an independently developed starting point—not verified as the exact original shader.
 
-## Install
+## Target and governance
 
-1. Download the CI artifact `Simplify-Bforartists-3.5.1` ZIP, or generate locally with `python scripts/package.py`.
-2. In Bforartists 3.5.1 open **Edit → Preferences → Add-ons → Install**, pick `Simplify_Bforartists_3.5.1.zip`, then enable **Simplify: Impostor Cards (Prototype)**.
-3. In an Object Mode 3D viewport open the sidebar (`N`) → **Simplify**.
-4. Select 1–8 visible mesh objects, set tile resolution/samples, and choose **Generate Impostors**. Rendering performs **six Eevee passes per object** and can block the UI while processing.
-5. Choose **Join Impostors** for proxies generated in **the same batch**, or **Restore Original Meshes** to unhide originals and remove proxies.
+- **Bforartists 3.5.1**, built on **Blender 3.5.1**, with traditional `bpy` add-on registration.
+- Product requirements: [`STYRDOKUMENT.md`](STYRDOKUMENT.md) in `main`.
+- Agent instructions: [`MASTERPROMPT.md`](MASTERPROMPT.md) and [`AGENTS.md`](AGENTS.md) in `main`.
+- Target Blender API: https://docs.blender.org/api/3.5/
 
-Save the `.blend`: atlas images are packed into the blend file. The impostor mesh and shader remain usable even without the add-on installed.
+## Installation and use
 
-## Currently implemented
+1. Download the CI artifact `Simplify-Bforartists-3.5.1`, or run `python scripts/package.py` and use the generated `Simplify_Bforartists_3.5.1.zip`.
+2. In Bforartists 3.5.1 choose **Edit → Preferences → Add-ons → Install**, pick the ZIP, enable **Simplify: Impostor Cards (Experimental)**.
+3. Open a 3D viewport in Object Mode, sidebar (`N`) → **Simplify**.
+4. Select **1–8 visible mesh objects**. Select **Three cards** or **Single card (experimental)**, tile resolution, Eevee sample count; choose **Generate Impostors**. Generating six captures per object can block the UI.
+5. **Single card requires an active scene camera BEFORE generation.** The plane tracks that chosen camera. Changing scene camera later does not automatically retarget existing constraints. Material references an invisible source-frame Empty, which must not be deleted manually.
+6. **Restore Original Meshes** unhides sources, including renamed sources via persistent UUID metadata, and removes selected generated objects/unused Simplify-owned resources. **Join Impostors** is supported only for proxies sharing one baseline three-card material from the same batch. Single-card join is intentionally rejected.
+7. Save `.blend`: atlas images are packed. The generated mesh/material remains renderable without Simplify enabled, provided the reference Empty and camera remain in the file.
 
-- Six distinct orthographic RGBA renders (+X, −X, +Y, −Y, +Z, −Z) per selected source mesh.
-- Dedicated temporary capture scene, camera and studio lighting; the user's render settings are not intentionally changed.
-- Square-ish, dimension-bounded atlas; each source has six cells, multiple sources share one material and one image sampler.
-- Three physical crossed cards with correct front/back UVs for all six views. Alpha-tested Principled BSDF material.
-- Non-destructive source hiding, restore, and join only for same-atlas proxies.
-- Static layout unit tests and a Bforartists/Blender 3.5 background integration smoke script.
+## Implemented code
 
-## Critical limitations
+- Independent six-face camera orientations and six orthographic color/alpha captures (original model requires no UV maps).
+- Shared texture atlas: many objects share one packed atlas **image**, though single-card shader currently requires a separate material per source. **One atlas is not a promise of one draw call.**
+- Single-plane experimental perspective ray/slab intersection of a normalized virtual cube, nearest-face selection, one atlas image-texture node per source material.
+- Three-card baseline retaining one shared material per batch; alpha-tested Principled BSDF.
+- Non-destructive source hiding, persistent source UUID resolution on restore, same-atlas baseline joining, owned-resource cleanup.
+- Pure-Python projection, identity and atlas tests plus `scripts/smoke_bpy.py` integration test prepared for real Bforartists 3.5.1.
 
-- **Not the original single-plane volumetric perspective shader**. This version uses three *physical* crossed planes with orthographic source captures; close-up perspective, accurate occlusion and silhouette depth are not solved. It can show plane intersection artifacts.
-- Source mesh local bounding boxes, not full evaluated geometry or multipass raycasts, frame captures. Large modifiers, instances, geometry nodes or exceptional transforms can be clipped.
-- Color/alpha captures are baked by Eevee with studio lighting. PBR normal/roughness/metallic, emission, ambient occlusion, depth slices, per-pixel perspective correction and direct-light accurate reconstruction are **not implemented**.
-- There is **no automatic distance LOD**, depth editor or Unity/Godot export in v0.1.0.
-- Equal-size atlas tiles, not a bin/hungry-packer optimized rectangle layout.
-- Automatic joining across *separate* batches is deliberately blocked: it would not achieve the same single-material result.
-- Rendering is synchronous; high sample counts and more selected meshes may take substantial time.
-- The source-to-proxy references are currently object **names**; renaming or deleting sources manually may prevent automatic restore.
-- Scene lighting and blend/color management can affect the atlas and shading; no claim of pixel fidelity to the source object.
+## Critical omissions and known risks
 
-## Verification
+- **P0 shader visual results have not been tested** in the actual target app. Node-socket/API details, camera basis/orientation, alpha clipping and projection must be verified there; code may still fail at runtime.
+- Single-card mode is a **ray/AABB projection** of orthographic source images, not the original's verified depth-sorted or multi-slice volumetric algorithm; concavities, silhouette, intersections and occlusion can differ.
+- Captures are baked from lit Eevee beauty images. Base color (unlit albedo), normal/roughness/metallic, emission, AO, depth and true PBR reconstruction are not implemented. Existing lighting can be double counted.
+- Capture bounds use the object bound box, not a fully evaluated bounds/raycast analysis. Geometry nodes, extreme modifiers, instanced collections and skewed transforms are not reliably covered.
+- Single-card camera-target reference is fixed to the scene camera at generation. Joining such instances currently would break source coordinate references, so join is disabled for this mode.
+- No depth editor, multi-slice, dynamic LOD, proportional atlas rectangle packing, shader-quality profiles, cancellation/progress, Godot/Unity/UPBGE export or pixel-level equivalence testing yet.
+- UI is synchronous; repeated capture at large resolution can use substantial CPU/VRAM.
+- All rendered image assets are approximate color captures; no guarantee of production-grade alpha sorting or lighting fidelity.
+
+## Tests
 
 ```sh
 python -m compileall -q simplify tests scripts
 python -m unittest discover -s tests -v
 python scripts/package.py
-# Integration smoke requires a locally installed Bforartists 3.5.1 or Blender 3.5.1:
+# Must be executed with an actual, installed Bforartists 3.5.1:
 bforartists -b --python scripts/smoke_bpy.py
 ```
 
-GitHub Actions runs syntax, pure-Python layout and packaging tests only. **It does not prove that the Blender operators work.** Run the integration smoke script and visually evaluate six views, alpha, foreground overlap, render engine behavior, saving/reopening, and material persistence in the target application before treating this as production-ready.
+GitHub Actions runs syntax, *pure-Python* unit tests and packaging. It does **not** execute Blender/Bforartists. The smoke script is provided but **has not been executed** in the current authoring environment. See [`docs/TEST_STATUS.md`](docs/TEST_STATUS.md) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for what is and is not verified.
 
-## Independent implementation
+## Implementation provenance and license
 
-The approach is based on the publicly demonstrated six-view impostor principle, but the code here is newly authored. It does not claim to copy a proprietary shader graph or match the original package's internal source. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for milestones and acceptance criteria.
+The approach is independently derived from the user's supplied BCON26 talk/transcript and official public API documentation. The full production shader source of Imposter Cards was not supplied or reconstructed. No assertion of algorithmic identity or performance parity is made.
 
-License intent: GPL-3.0-or-later.
+Licensed **GPL-3.0-or-later**, see [`LICENSE`](LICENSE).
