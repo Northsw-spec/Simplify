@@ -32,3 +32,19 @@ verified.
   data or make unbounded operations to pursue appearance.
 - This user decision supersedes prior wording about matching the BCON26
   low-sampler design. That optimization is optional, not a release gate.
+
+
+## v0.3.2 sub-step refinement — optional and experimental
+
+Following the coarse search, 0–8 bounded binary refinement steps inspect the
+first occupied depth interval. Default is 3. The coarse depth hit is selected
+using **binary** alpha occupancy rather than blending independent ray distances.
+Each refinement adds one depth atlas texture node. High(32)+3 has 37 total
+image texture nodes in the DEPTH_MARCH graph (36 depth, 1 color). Special-case
+RAYBOX geometry retains one atlas image node.
+
+This can improve the surface intersection on a few test angles, but does not
+solve non-dominant face visibility, disocclusion, accurate PBR or shadowing.
+The algorithm remains deliberately slower than the BCON26 reference; that
+reference is not an allowed quality ceiling. The 64–128-step presets and
+8-step refinement maximum still require real GPU/driver performance testing.

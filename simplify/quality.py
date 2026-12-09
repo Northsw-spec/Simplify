@@ -1,6 +1,7 @@
 """Quality-first depth march settings; BCON26 is not a sampling cap."""
 
 MIN_DEPTH_STEPS = 4
+MAX_REFINE_STEPS = 8
 MAX_DEPTH_STEPS = 128
 DEPTH_PRESETS = {
     'PREVIEW': 8,
@@ -31,3 +32,16 @@ def estimated_texture_nodes(steps):
             not MIN_DEPTH_STEPS <= steps <= MAX_DEPTH_STEPS):
         raise ValueError('Invalid depth step count')
     return steps + 2
+
+
+def validate_refinement_steps(steps):
+    """Fixed-iteration refinement is bounded to avoid runaway node graphs."""
+    if isinstance(steps, bool) or not isinstance(steps, int) or not 0 <= steps <= MAX_REFINE_STEPS:
+        raise ValueError('Refinement steps must be an integer between 0 and %d' % MAX_REFINE_STEPS)
+    return steps
+
+
+def estimated_total_texture_nodes(march_steps, refine_steps):
+    """Number of depth and color Image Texture nodes in depth-march mode."""
+    validate_refinement_steps(refine_steps)
+    return estimated_texture_nodes(march_steps) + refine_steps

@@ -52,7 +52,7 @@ def _voperation(nodes, links, operation, a, b=None):
 
 
 def make_volumetric_material(image, depth_image, anchor, source_rotation, source_index,
-                             source_count, resolution, projection_method, depth_steps):
+                             source_count, resolution, projection_method, depth_steps, refine_steps=0):
     """Produce six-face virtual box intersection and single color/alpha lookup.
 
     P := source-frame fragment position (Object from anchor); incoming :=
@@ -257,10 +257,45 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
                 inside=f('MULTIPLY',
                          f('MULTIPLY',f('GREATER_THAN',uu,0),f('LESS_THAN',uu,1)),
                          f('MULTIPLY',f('GREATER_THAN',vv,0),f('LESS_THAN',vv,1)))
-                candidate=f('MULTIPLY',sampler.outputs['Alpha'],f('MULTIPLY',reached,inside))
+                # Binary depth occupancy prevents fractional alpha from
+                # blending unrelated ray distances into a false surface.
+                occupied=f('GREATER_THAN',sampler.outputs['Alpha'],.5)
+                candidate=f('MULTIPLY',occupied,f('MULTIPLY',reached,inside))
                 take=f('MULTIPLY',f('SUBTRACT',1.0,seen),candidate)
                 first_t=f('ADD',first_t,f('MULTIPLY',take,t))
                 seen=f('ADD',seen,take)
+            # Bounded bisection of the earliest occupied coarse interval.
+            # BCON26's low texture lookup count is not a quality ceiling.
+            if refine_steps:
+                dt=f('DIVIDE',span,float(depth_steps))
+                low_t=f('MAXIMUM',enter,f('SUBTRACT',first_t,dt))
+                high_t=first_t
+                for iteration in range(refine_steps):
+                    mid_t=f('MULTIPLY',.5,f('ADD',low_t,high_t))
+                    um,vm=projected_uv(mid_t)
+                    sampler=nodes.new('ShaderNodeTexImage')
+                    sampler.image=depth_image
+                    sampler.interpolation='Linear'
+                    sampler.extension='CLIP'
+                    sampler.label='Depth bisection %02d' % iteration
+                    links.new(packed_uv(um,vm),sampler.inputs['Vector'])
+                    rgb=nodes.new('ShaderNodeSeparateRGB')
+                    links.new(sampler.outputs['Color'],rgb.inputs['Image'])
+                    current=f('SUBTRACT',.5,f('MULTIPLY',sgn,f('ADD',pa,f('MULTIPLY',mid_t,da))))
+                    reached=f('GREATER_THAN',current,f('SUBTRACT',rgb.outputs['R'],.007))
+                    inside=f('MULTIPLY',
+                        f('MULTIPLY',f('GREATER_THAN',um,0),f('LESS_THAN',um,1)),
+                        f('MULTIPLY',f('GREATER_THAN',vm,0),f('LESS_THAN',vm,1)))
+                    occupied=f('GREATER_THAN',sampler.outputs['Alpha'],.5)
+                    hit_mid=f('MULTIPLY',occupied,f('MULTIPLY',reached,inside))
+                    miss_mid=f('SUBTRACT',1.0,hit_mid)
+                    new_high=f('ADD',f('MULTIPLY',hit_mid,mid_t),
+                                     f('MULTIPLY',miss_mid,high_t))
+                    low_t=f('ADD',f('MULTIPLY',hit_mid,low_t),
+                                  f('MULTIPLY',miss_mid,mid_t))
+                    high_t=new_high
+                first_t=high_t
+
             uu,vv=projected_uv(first_t)
             valid=f('MULTIPLY',valid,seen)
             image_node=nodes.new('ShaderNodeTexImage')
@@ -288,6 +323,7 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
         material['simplify_mode'] = 'SINGLE_RAYBOX_POC'
         material['simplify_projection_method'] = projection_method
         material['simplify_depth_steps'] = depth_steps if projection_method == 'DEPTH_MARCH' else 0
+        material['simplify_refine_steps'] = refine_steps if projection_method == 'DEPTH_MARCH' else 0
         return material
     except Exception:
         bpy.data.materials.remove(material)
@@ -295,7 +331,7 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
 
 
 def make_volumetric_proxy(source, frame, image, depth_image, source_index, source_count,
-                          resolution, camera, projection_method, depth_steps):
+                          resolution, camera, projection_method, depth_steps, refine_steps=0):
     """Return a camera-facing single quad with independent capture-frame empty."""
     center, side, rotation = frame
     matrix = Matrix.Translation(center) @ rotation.to_matrix().to_4x4()
@@ -316,7 +352,7 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
 
         material = make_volumetric_material(image, depth_image, anchor, rotation,
                                             source_index, source_count, resolution,
-                                            projection_method, depth_steps)
+                                            projection_method, depth_steps, refine_steps)
         mesh = bpy.data.meshes.new('Simplify_SinglePlane_' + source.name)
         # Full side >= sqrt(3)*cuboid width so all corner rays may intersect.
         mesh.from_pydata([(-1, -1, 0), (1, -1, 0),
@@ -335,7 +371,8 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
         proxy['simplify_kind'] = 'SINGLE_RAYBOX_POC'
         proxy['simplify_projection_method'] = projection_method
         proxy['simplify_depth_steps'] = depth_steps if projection_method == 'DEPTH_MARCH' else 0
-        proxy['simplify_version'] = '0.3.0'
+        proxy['simplify_refine_steps'] = refine_steps if projection_method == 'DEPTH_MARCH' else 0
+        proxy['simplify_version'] = '0.3.2'
         return proxy
     except Exception:
         if proxy is not None:

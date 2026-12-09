@@ -33,6 +33,7 @@ try:
     settings.render_samples=8
     settings.depth_quality='CUSTOM'
     settings.depth_steps=32
+    settings.depth_refine_steps=3
     assert bpy.ops.simplify.generate()=={'FINISHED'}
     proxies=[o for o in bpy.context.selected_objects if o.get('simplify_kind')]
     assert len(proxies)==2
@@ -45,7 +46,8 @@ try:
     depth_imgs=[n.image for n in curve.active_material.node_tree.nodes if n.type=='TEX_IMAGE']
     assert len(box_imgs)==1
     assert curve['simplify_depth_steps']==32
-    assert len(depth_imgs)==34
+    assert len(depth_imgs)==37
+    assert curve['simplify_refine_steps']==3
     assert box_imgs[0] in depth_imgs
     assert all(im.packed_file is not None for im in depth_imgs)
     assert sum(1 for im in bpy.data.images if im.get('simplify_owned_atlas'))==2
@@ -54,6 +56,6 @@ try:
     assert not any(o.get('simplify_kind') for o in bpy.data.objects)
     assert not any(o.get('simplify_owned_anchor') for o in bpy.data.objects)
     assert not any(im.get('simplify_owned_atlas') for im in bpy.data.images)
-    print('SIMPLIFY_DEPTH_32_STEPS_OK')
+    print('SIMPLIFY_DEPTH_32_REFINE3_OK')
 finally:
     simplify.unregister()

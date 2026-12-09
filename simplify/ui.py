@@ -38,6 +38,11 @@ class SIMPLIFY_PG_settings(bpy.types.PropertyGroup):
         ],
         default='HIGH',
     )
+    depth_refine_steps: IntProperty(
+        name='Depth Refinement',
+        description='Bisection samples after first ray/depth hit; 0 disables, 3 is default',
+        default=3, min=0, max=8,
+    )
     depth_steps: IntProperty(
         name='Custom Depth Steps',
         description='4-128 march intervals; larger values use more shader resources',
@@ -66,7 +71,10 @@ class SIMPLIFY_PT_main(bpy.types.Panel):
             if settings.depth_quality == 'CUSTOM':
                 column.prop(settings, 'depth_steps')
             steps = resolve_depth_steps(settings.depth_quality, settings.depth_steps)
-            column.label(text='%d depth + 1 color nodes' % (steps + 1))
+            from .quality import estimated_total_texture_nodes
+            column.prop(settings, 'depth_refine_steps')
+            column.label(text='%d texture nodes for DEPTH_MARCH' %
+                         estimated_total_texture_nodes(steps, settings.depth_refine_steps))
             if steps >= 64:
                 column.label(text='High shader/GPU cost: experimental', icon='ERROR')
         column.separator()

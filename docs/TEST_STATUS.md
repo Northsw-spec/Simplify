@@ -90,3 +90,27 @@ Average across these views: 3.946 → 3.781. Higher steps did **not**
 improve every viewpoint. Ultra/Extreme/Custom maximum are **NOT RUN** on
 real GPU hardware. The exact branch revision after this patch is **NOT YET
 visually retested**; the results above refer to a local development copy.
+
+
+## v0.3.2 local depth bisection tests (2026-12-09)
+
+**Local patched source, not a claim that the GitHub commit was run:** 30/30
+pure Python tests PASS. The supplied Bforartists 3.5.1 AppImage (embedded
+Blender 3.6.0 Alpha, software EGL) passed generation of two sources, 37 atlas
+texture nodes in the depth-march material, packed atlases, and source
+restoration with 32 coarse + 3 bisection steps.
+
+Four-view rotated nonuniform sphere, same 360x360 camera/material conditions,
+RGB mean absolute error against original, scale 0–255 (lower is better):
+
+| View | Existing 32 | 32+3 refinement |
+|---|---:|---:|
+| Diagonal | 2.775 | 2.751 |
+| Reverse | 5.754 | 5.448 |
+| Above | 2.711 | 2.690 |
+| Side | 3.882 | 3.892 |
+
+**Three views improved slightly; one became slightly worse.** This is a
+partial improvement, not a production-ready solution. The shader still has
+silhouette/color artifacts; full face fusion and accurate PBR are not
+implemented. No GPU hardware performance measurement has been conducted.

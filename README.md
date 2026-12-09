@@ -111,3 +111,14 @@ runtime cost may be substantially higher, and 64–128 remain experimental.
 Box-compatible sources continue using the simpler RAYBOX method.
 Source-capture Eevee samples may now be set up to 512.
 See [docs/QUALITY_POLICY.md](docs/QUALITY_POLICY.md).
+
+
+## v0.3.2 — optional depth-hit refinement
+
+The Single-plane **Depth Refinement** control accepts 0–8 bisection steps
+(default 3) after the first coarse ray/depth hit. It adds one depth image
+texture node for each refinement step; High (32) + 3 uses 37 texture nodes
+(36 depth and one beauty-color node) in DEPTH_MARCH. RAYBOX-compatible cubes
+still use one image node. The correction avoids fractional-alpha weighting of
+unrelated ray distances, but remains an experimental accuracy measure, not
+full multiview reconstruction. Compare render output across camera angles.

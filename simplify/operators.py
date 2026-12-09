@@ -8,7 +8,7 @@ import bpy
 from .atlas import make_atlas
 from .depth import capture_depths
 from .depth_math import can_use_box_projection
-from .quality import resolve_depth_steps
+from .quality import resolve_depth_steps, validate_refinement_steps
 from .capture import capture_sources
 from .geometry import make_material, make_proxy
 from .volumetric import make_volumetric_proxy
@@ -125,6 +125,7 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
         resolution = int(settings.tile_resolution)
         try:
             depth_steps = resolve_depth_steps(settings.depth_quality, settings.depth_steps)
+            depth_refine_steps = validate_refinement_steps(settings.depth_refine_steps)
         except ValueError as exc:
             self.report({'ERROR'}, str(exc))
             return {'CANCELLED'}
@@ -152,7 +153,7 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
                                                   index, len(sources), resolution,
                                                   context.scene.camera,
                                                   projection_methods[index],
-                                                  depth_steps)
+                                                  depth_steps, depth_refine_steps)
                 else:
                     proxy = make_proxy(source, frames[index], material,
                                        index, len(sources), resolution)

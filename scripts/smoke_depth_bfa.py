@@ -33,6 +33,7 @@ try:
     settings.render_samples=8
     settings.depth_quality='CUSTOM'
     settings.depth_steps=8
+    settings.depth_refine_steps=0  # confirm legacy unrefined path
     assert bpy.ops.simplify.generate()=={'FINISHED'}
     proxies=[o for o in bpy.context.selected_objects if o.get('simplify_kind')]
     assert len(proxies)==2
