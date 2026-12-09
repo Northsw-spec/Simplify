@@ -138,3 +138,61 @@ def midpoint_visible_rgba_mae(previous, middle, following):
         'peak_pixel_rgba_mae': pixel_errors[-1],
         'p999_pixel_rgba_mae': pixel_errors[int(0.999*(size-1))],
     }
+
+
+
+def visible_frame_difference(previous, following):
+    """First-order visible frame motion (RGBA8), excluding invisible RGB.
+
+    This complements (rather than replaces) the temporal second-difference
+    snap test. A completely frozen impostor can have a PERFECT midpoint
+    score even while the actual Suzanne image changes appreciably.
+
+    White-composite RGB/alpha differences are explicitly not optical flow.
+    Under normal camera motion, antialiasing and view occlusion change these
+    metrics too; do not infer correct motion from a single ratio.
+    """
+    size = _validate_rgba(previous)
+    if _validate_rgba(following) != size:
+        raise ValueError('Temporal frames must share dimensions')
+    color_error = 0.0
+    alpha_error = 0.0
+    for i in range(0,4*size,4):
+        before = previous[i+3]/255.0
+        after = following[i+3]/255.0
+        color_error += sum(
+            abs(following[i+k]*after - previous[i+k]*before)
+            for k in range(3)
+        )
+        alpha_error += abs(following[i+3]-previous[i+3])
+    return {
+        'premultiplied_rgb_mae':color_error/(3*size),
+        'alpha_mae':alpha_error/size,
+        'visible_rgba_mae':(color_error+alpha_error)/(4*size),
+    }
+
+
+def motion_retention(reference_a, reference_b, proxy_a, proxy_b,
+                     *, minimum_reference_motion=.05):
+    """Compare visible motion energy in matched source/proxy frame pairs.
+
+    Motion ratio 0 when an impostor is frozen despite a changing source;
+    a ratio near 1 means nonzero change of similar magnitude, NOT proof
+    that it changes in the right direction (use temporal_residual_mae).
+    When source motion is below the calibrated quantization floor,
+    ratio is undefined (None), not a false PASS.
+    """
+    if minimum_reference_motion <= 0:
+        raise ValueError('minimum_reference_motion must be positive')
+    source = visible_frame_difference(reference_a,reference_b)
+    proxy = visible_frame_difference(proxy_a,proxy_b)
+    if _validate_rgba(reference_a) != _validate_rgba(proxy_a):
+        raise ValueError('Reference/proxy frame dimensions differ')
+    amount = source['visible_rgba_mae']
+    return {
+        'reference_visible_motion':amount,
+        'proxy_visible_motion':proxy['visible_rgba_mae'],
+        'motion_ratio':(proxy['visible_rgba_mae']/amount
+                        if amount >= minimum_reference_motion else None),
+        'enough_reference_motion':amount>=minimum_reference_motion,
+    }

@@ -30,7 +30,8 @@ from simplify.orbit import orbit_basis, VIEWS_PER_SOURCE, AZIMUTH_COUNT
 from simplify.atlas import make_atlas
 from simplify.baked_correspondence import bake_position_tile
 from simplify.volumetric import make_volumetric_proxy
-from simplify.quality_metrics import compare_rgba, midpoint_visible_rgba_mae
+from simplify.quality_metrics import (compare_rgba, midpoint_visible_rgba_mae,
+                                      motion_retention)
 
 OUT = ROOT / 'qa_orbit_ring360'
 OUT.mkdir(exist_ok=True)
@@ -224,8 +225,16 @@ for label,angles in angular_triplets:
         rgba8(OUT/('xyz_%06.1f.png'%a)) for a in angles]
     source_motion = midpoint_visible_rgba_mae(*original_frames)
     proxy_motion = midpoint_visible_rgba_mae(*proxy_frames)
+    left_speed=motion_retention(
+        original_frames[0],original_frames[1],
+        proxy_frames[0],proxy_frames[1])
+    right_speed=motion_retention(
+        original_frames[1],original_frames[2],
+        proxy_frames[1],proxy_frames[2])
     triplets[label] = {
         'original':source_motion, 'proxy':proxy_motion,
+        'first_order_visible_motion_left':left_speed,
+        'first_order_visible_motion_right':right_speed,
         'visible_excess':max(
             0.0,proxy_motion['visible_rgba_mae']-
                 source_motion['visible_rgba_mae']),

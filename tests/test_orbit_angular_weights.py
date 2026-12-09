@@ -59,6 +59,14 @@ class AngularWeightTests(unittest.TestCase):
         self.assertLess(m.angular_smoothstep(h)/h,4e-6)
         self.assertLess((1-m.angular_smoothstep(1-h))/h,4e-6)
 
+    def test_gpu_arc_sine_roundoff_is_bounded_at_exact_poles(self):
+        for z,expected in ((1.0,90.),(1.+1e-6,90.),
+                           (-1.0,-90.),(-1.-1e-6,-90.),
+                           (0.0,0.)):
+            self.assertAlmostEqual(m.elevation_from_unit_z(z),expected)
+        with self.assertRaises(ValueError):
+            m.elevation_from_unit_z(float('nan'))
+
     def test_bad_values_are_rejected(self):
         for az,elev in ((float('nan'),0.),(0.,float('inf')),(0.,91.)):
             with self.assertRaises(ValueError):

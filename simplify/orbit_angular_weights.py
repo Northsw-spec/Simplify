@@ -55,3 +55,11 @@ def weighted_color(azimuth_deg,elevation_deg, sample, *, smooth=True):
             a=0
         value+=w*sample(a,e)
     return value
+
+
+
+def elevation_from_unit_z(z):
+    """Reference oracle for GPU-safe arcsine at zenith and nadir."""
+    if not math.isfinite(z):
+        raise ValueError('Non-finite view elevation')
+    return math.degrees(math.asin(max(-1., min(1., z))))

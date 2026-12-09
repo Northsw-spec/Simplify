@@ -82,6 +82,45 @@ class QualityMetricsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.midpoint_visible_rgba_mae(bytes(0),bytes(0),bytes(0))
 
+    def test_invisible_rgb_alone_has_zero_first_order_motion(self):
+        before=bytes([0,0,0,0])
+        after=bytes([255,20,200,0])
+        self.assertEqual(m.visible_frame_difference(
+            before,after)['visible_rgba_mae'],0.)
+
+    def test_first_order_motion_detects_frozen_impostor(self):
+        ref_a=bytes([0,0,0,255])
+        ref_b=bytes([255,255,255,255])
+        proxy_a=bytes([30,30,30,255])
+        proxy_b=bytes([30,30,30,255])
+        diagnosis=m.motion_retention(ref_a,ref_b,proxy_a,proxy_b)
+        self.assertTrue(diagnosis['enough_reference_motion'])
+        self.assertEqual(diagnosis['motion_ratio'],0.0)
+        # Second difference of a frozen sequence would falsely be zero.
+        self.assertEqual(m.midpoint_visible_rgba_mae(
+            proxy_a,proxy_b,proxy_a)['visible_rgba_mae'],0.)
+
+    def test_first_order_motion_is_preserved_when_images_match(self):
+        a=bytes([10,20,30,255])
+        b=bytes([40,60,80,255])
+        got=m.motion_retention(a,b,a,b)
+        self.assertAlmostEqual(got['motion_ratio'],1.)
+
+    def test_low_reference_motion_makes_ratio_undefined(self):
+        a=bytes([5,5,5,255])
+        got=m.motion_retention(a,a,a,a)
+        self.assertIsNone(got['motion_ratio'])
+        self.assertFalse(got['enough_reference_motion'])
+
+    def test_mismatched_motion_frame_buffers_rejected(self):
+        with self.assertRaises(ValueError):
+            m.visible_frame_difference(bytes(4),bytes(8))
+        with self.assertRaises(ValueError):
+            m.motion_retention(bytes(4),bytes(4),bytes(8),bytes(8))
+        with self.assertRaises(ValueError):
+            m.motion_retention(bytes(4),bytes(4),bytes(4),bytes(4),
+                               minimum_reference_motion=0)
+
     def test_invalid_images_rejected(self):
         with self.assertRaises(ValueError):m.compare_rgba(b'',b'')
         with self.assertRaises(ValueError):m.compare_rgba(bytes(4),bytes(8))

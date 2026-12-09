@@ -29,7 +29,8 @@ from simplify.orbit import orbit_basis, VIEWS_PER_SOURCE, AZIMUTH_COUNT
 from simplify.baked_correspondence import bake_position_tile
 from simplify.atlas import make_atlas
 from simplify.volumetric import make_volumetric_proxy
-from simplify.quality_metrics import compare_rgba, midpoint_visible_rgba_mae
+from simplify.quality_metrics import (compare_rgba, midpoint_visible_rgba_mae,
+                                      motion_retention)
 from simplify.view_tracking import _align
 
 OUT=ROOT/'qa_orbit_xyz_ab'
@@ -223,6 +224,15 @@ try:
         to_bytes(pixels(OUT/'xyz_envelope_prev.png')),
         to_bytes(pixels(OUT/'xyz_envelope.png')),
         to_bytes(pixels(OUT/'xyz_envelope_next.png')))
+    reference_prev=to_bytes(pixels(OUT/'original_prev.png'))
+    reference_next=to_bytes(pixels(OUT/'original_next.png'))
+    proxy_prev=to_bytes(pixels(OUT/'xyz_envelope_prev.png'))
+    proxy_middle=to_bytes(pixels(OUT/'xyz_envelope.png'))
+    proxy_next=to_bytes(pixels(OUT/'xyz_envelope_next.png'))
+    speed_left=motion_retention(
+        reference_prev,original,proxy_prev,proxy_middle)
+    speed_right=motion_retention(
+        original,reference_next,proxy_middle,proxy_next)
     report={
         'test':'real EEVEE two captures with four production shader variants',
         'render_engine':'BLENDER_EEVEE',
@@ -247,7 +257,10 @@ try:
             'excess_visible_rgba_mae':max(0.,
                 xyz_motion['visible_rgba_mae']-
                 original_motion['visible_rgba_mae']),
-            'purpose':'short angular local continuity diagnostic only',
+            'first_order_visible_motion_left':speed_left,
+            'first_order_visible_motion_right':speed_right,
+            'motion_ratio_is_not_a_p0_acceptance':True,
+            'purpose':'short angular local continuity diagnostic; detect a frozen impostor',
         },
         'p0_360_orbit_verified':False,
     }

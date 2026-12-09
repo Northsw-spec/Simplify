@@ -239,7 +239,12 @@ def make_orbit_material(image, center, source_rotation,
                    float(AZIMUTH_COUNT))
         a_fraction = f('SUBTRACT', a_float, a_floor)
 
-        elevation = f('ARCSINE', z)
+        # Normalize is only exact to GPU floating-point precision.
+        # ARCSINE outside [-1,+1] can produce NaN in EEVEE at the
+        # exact +/-90 degree camera poses. Saturate BEFORE arcsine,
+        # without perturbing any valid view direction.
+        bounded_z = f('MAXIMUM', -1., f('MINIMUM', 1., z))
+        elevation = f('ARCSINE', bounded_z)
         e_float = f('MULTIPLY', f('ADD', elevation, math.pi / 2.0),
                     (ELEVATION_COUNT - 1) / math.pi)
         e_floor = f('FLOOR', e_float)
