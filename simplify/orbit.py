@@ -1,10 +1,12 @@
 """Multi-view single-card orbit impostor, Bforartists 3.5.1 ONLY.
 
 This is a deliberately different opt-in algorithm from Murphy's six-view
-virtual planes: capture 36 azimuths x 9 elevation bands and select the nearest
-camera direction. The result uses one physical billboard and ONE color atlas.
-Nearest-frame changes may pop; baked lighting, parallax, user-perspective
-viewport tracking and arbitrary camera distances remain limitations.
+virtual planes: capture 36 azimuths x 9 elevation bands including both POLES.
+Use continuous angular weights AND per-view UV orientation reprojection.
+The result uses one physical billboard and ONE color atlas. Camera-facing
+viewport alignment is handled separately by view_tracking.py.
+Surface correspondence, parallax, baked lighting and arbitrary camera
+distances remain unverified limitations. This is NOT a proven snap-free P0.
 """
 
 from array import array
@@ -26,7 +28,9 @@ VIEWS_PER_SOURCE = AZIMUTH_COUNT * ELEVATION_COUNT
 
 def orbit_basis(source_rotation, azimuth_index, elevation_index):
     az = 2.0 * math.pi * azimuth_index / AZIMUTH_COUNT
-    el = -math.pi / 2.0 + math.pi * (elevation_index + .5) / ELEVATION_COUNT
+    # Include the exact north/south poles. The previous +/-80 degree
+    # captures could produce path-dependent, discontinuous images at +/-90.
+    el = -math.pi / 2.0 + math.pi * elevation_index / (ELEVATION_COUNT - 1)
     outward_local = Vector((math.cos(el) * math.cos(az),
                             math.cos(el) * math.sin(az), math.sin(el)))
     right_local = Vector((-math.sin(az), math.cos(az), 0.0))
@@ -104,14 +108,18 @@ def capture_orbit_sources(context, sources, resolution, samples):
 
 
 def make_orbit_material(image, center, source_rotation,
-                        source_index, source_count, resolution):
+                        source_index, source_count, resolution, capture_span):
     """Interpolate four closest spherical capture tiles using ONE atlas.
 
-    Angular interpolation is over adjacent images just 10 degrees apart
-    in azimuth, 20 in elevation. It is not geometry-aware optical flow;
-    foreground edges may ghost and the alpha blend can widen silhouettes.
-    The whole physical card shares the same camera-centered direction.
+    Adjacent captures are 10 degrees apart in azimuth and 22.5 in
+    elevation, including exact pole images. Each candidate gets a separate
+    UV reprojection into its capture camera's RIGHT and UP directions:
+    this avoids reusing an unrotated 2D tile when the current viewer rotates.
+    Continuous weights do not prove view-dependent geometry correctness;
+    foreground edges may ghost and alpha can widen silhouettes.
     """
+    if not math.isfinite(capture_span) or capture_span <= 0.0:
+        raise ValueError('Capture span must be positive and finite')
     material = bpy.data.materials.new('Simplify Orbit %03d' % source_index)
     try:
         material.use_nodes = True
@@ -154,9 +162,8 @@ def make_orbit_material(image, center, source_rotation,
         a_fraction = f('SUBTRACT', a_float, a_floor)
 
         elevation = f('ARCSINE', z)
-        e_float = f('SUBTRACT',
-                    f('MULTIPLY', f('ADD', elevation, math.pi / 2.0),
-                      ELEVATION_COUNT / math.pi), .5)
+        e_float = f('MULTIPLY', f('ADD', elevation, math.pi / 2.0),
+                    (ELEVATION_COUNT - 1) / math.pi)
         e_floor = f('FLOOR', e_float)
         e_next = f('MINIMUM', float(ELEVATION_COUNT - 1),
                    f('MAXIMUM', 0.0, f('ADD', e_floor, 1.0)))
@@ -173,18 +180,26 @@ def make_orbit_material(image, center, source_rotation,
             (a_next, e_next, f('MULTIPLY', a_fraction, e_fraction)),
         )
 
-        texcoords = nodes.new('ShaderNodeTexCoord')
-        coord = nodes.new('ShaderNodeSeparateXYZ')
-        links.new(texcoords.outputs['UV'], coord.inputs['Vector'])
-        local_u = f('SUBTRACT', f('MULTIPLY', 2.0, coord.outputs['X']), .5)
-        local_v = f('SUBTRACT', f('MULTIPLY', 2.0, coord.outputs['Y']), .5)
-        valid_u = f('MULTIPLY', f('GREATER_THAN', local_u, 0.0),
-                    f('LESS_THAN', local_u, 1.0))
-        valid_v = f('MULTIPLY', f('GREATER_THAN', local_v, 0.0),
-                    f('LESS_THAN', local_v, 1.0))
-        valid = f('MULTIPLY', valid_u, valid_v)
-        u = f('MAXIMUM', 0.0, f('MINIMUM', 1.0, local_u))
-        v = f('MAXIMUM', 0.0, f('MINIMUM', 1.0, local_v))
+        # The physical quad is aligned to the VIEW, not to the captured
+        # tiles. Reproject each world-space fragment onto each capture's
+        # image plane. The older shared UV ignored capture roll, especially
+        # at pole transitions, producing stretched/rotating Suzanne features.
+        geometry = nodes.new('ShaderNodeNewGeometry')
+        relative = nodes.new('ShaderNodeVectorMath')
+        relative.operation = 'SUBTRACT'
+        links.new(geometry.outputs['Position'], relative.inputs[0])
+        relative.inputs[1].default_value = tuple(center)
+        in_source = nodes.new('ShaderNodeVectorRotate')
+        in_source.rotation_type = 'EULER_XYZ'
+        in_source.inputs['Rotation'].default_value = source_rotation.inverted().to_euler()
+        links.new(relative.outputs['Vector'], in_source.inputs['Vector'])
+        normalized_position = nodes.new('ShaderNodeVectorMath')
+        normalized_position.operation = 'SCALE'
+        links.new(in_source.outputs['Vector'], normalized_position.inputs[0])
+        normalized_position.inputs[3].default_value = 1.0 / capture_span
+        point = nodes.new('ShaderNodeSeparateXYZ')
+        links.new(normalized_position.outputs['Vector'], point.inputs['Vector'])
+        px, py, pz = (point.outputs[axis] for axis in 'XYZ')
 
         columns, rows = atlas_grid(VIEWS_PER_SOURCE * source_count, resolution)
         inset = .5 / float(resolution)
@@ -192,6 +207,30 @@ def make_orbit_material(image, center, source_rotation,
         weighted_colors = []
         weighted_alphas = []
         for azimuth, elev_index, weight in candidates:
+            # Capture basis: right=(-sin(a),cos(a),0);
+            # up=(-sin(e)*cos(a),-sin(e)*sin(a),cos(e)).
+            # ShaderNodeNewGeometry.Position is in world space.
+            az_radians = f('MULTIPLY', azimuth, 2.0 * math.pi / AZIMUTH_COUNT)
+            el_radians = f('ADD', -math.pi / 2.0,
+                           f('MULTIPLY', elev_index,
+                             math.pi / (ELEVATION_COUNT - 1)))
+            sina, cosa = f('SINE', az_radians), f('COSINE', az_radians)
+            sine, cose = f('SINE', el_radians), f('COSINE', el_radians)
+            right_dot = f('ADD', f('MULTIPLY', f('MULTIPLY', -1.0, sina), px),
+                          f('MULTIPLY', cosa, py))
+            horizontal = f('ADD', f('MULTIPLY', cosa, px),
+                            f('MULTIPLY', sina, py))
+            up_dot = f('SUBTRACT', f('MULTIPLY', cose, pz),
+                       f('MULTIPLY', sine, horizontal))
+            raw_u = f('ADD', .5, right_dot)
+            raw_v = f('ADD', .5, up_dot)
+            valid_u = f('MULTIPLY', f('GREATER_THAN', raw_u, 0.0),
+                        f('LESS_THAN', raw_u, 1.0))
+            valid_v = f('MULTIPLY', f('GREATER_THAN', raw_v, 0.0),
+                        f('LESS_THAN', raw_v, 1.0))
+            valid = f('MULTIPLY', valid_u, valid_v)
+            u = f('MAXIMUM', 0.0, f('MINIMUM', 1.0, raw_u))
+            v = f('MAXIMUM', 0.0, f('MINIMUM', 1.0, raw_v))
             tile = f('ADD', float(source_index * VIEWS_PER_SOURCE),
                      f('ADD', azimuth,
                        f('MULTIPLY', elev_index, float(AZIMUTH_COUNT))))
@@ -253,7 +292,7 @@ def make_orbit_material(image, center, source_rotation,
         material['simplify_projection_method'] = 'ORBIT'
         material['simplify_color_texture_nodes'] = 4
         material['simplify_orbit_views'] = VIEWS_PER_SOURCE
-        material['simplify_projection_revision'] = 'ANGULAR_BILINEAR_1'
+        material['simplify_projection_revision'] = 'POLE_ROLL_REPROJECT_1'
         return material
     except Exception:
         bpy.data.materials.remove(material)
