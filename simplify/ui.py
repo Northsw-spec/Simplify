@@ -1,7 +1,7 @@
 """Conservative Blender-3.5-era UI. No Blender 4.x extension API required."""
 
 import bpy
-from bpy.props import EnumProperty, IntProperty
+from bpy.props import BoolProperty, EnumProperty, IntProperty
 
 
 class SIMPLIFY_PG_settings(bpy.types.PropertyGroup):
@@ -48,6 +48,11 @@ class SIMPLIFY_PG_settings(bpy.types.PropertyGroup):
         description='Check orthographic XYZ depth consistency after primary ray hit; 0 disables',
         default=0, min=0, max=4,
     )
+    capture_secondary_depth: BoolProperty(
+        name='Capture Hidden Depth (Experimental)',
+        description='Store second BVH surface depth in EXR G/B; currently data-only, no visible improvement',
+        default=False,
+    )
     depth_steps: IntProperty(
         name='Custom Depth Steps',
         description='4-128 march intervals; larger values use more shader resources',
@@ -79,6 +84,9 @@ class SIMPLIFY_PT_main(bpy.types.Panel):
             from .quality import estimated_total_texture_nodes
             column.prop(settings, 'depth_refine_steps')
             column.prop(settings, 'multiview_steps')
+            column.prop(settings, 'capture_secondary_depth')
+            if settings.capture_secondary_depth:
+                column.label(text='Second depth: stored only, not yet rendered', icon='INFO')
             column.label(text='%d texture nodes for DEPTH_MARCH' %
                          estimated_total_texture_nodes(steps, settings.depth_refine_steps, settings.multiview_steps))
             if steps >= 64:

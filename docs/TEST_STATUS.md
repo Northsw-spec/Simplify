@@ -231,3 +231,26 @@ by default. See docs/MULTIVIEW_EXPERIMENT.md.
   multiview sampling cost, rather than incorrectly showing only the
   baseline texture count. The current commit's exact runtime remains a
   separate verification gate.
+
+## v0.3.7: optional second-hit BVH depth capture — local testing
+
+- **T0 PASS:** 50/50 pure Python unit tests, including packing and hit
+  ordering tests for two layers in one EXR RGBA texel.
+- **T1 PASS:** supplied Bforartists AppImage: cube's front/back surfaces,
+  an open plane with no second hit, and a rotated/mirrored nonuniform
+  ellipsoid. First depth R and first occupancy A remain unchanged.
+- **T1 PASS:** second depth in G and valid-second flag in B, EXR reload
+  (41,488 populated second-hit samples), EEVEE smoke, source restoration
+  and owned-image cleanup.
+- **T2 PASS (regression only):** optional secondary capture ON/OFF each
+  gives **zero maximum RGBA pixel difference** against v0.3.6 over four
+  controlled orbit views. This does **not** prove improved visual quality:
+  the current shader uses only R/A.
+- **T1 PASS:** .blend save/reopen with add-on disabled gives zero RGBA
+  pixel difference versus the presave last-camera render.
+- **T4 NOT RUN:** GPU/VRAM benchmarks or reproducible hardware CPU timing.
+- **NOT IMPLEMENTED:** layered-depth occlusion/fusion, alpha-aware BVH
+  capture, physically correct PBR or Cycles.
+
+Source is the local tested patch. The pushed GitHub revision needs its
+own CI and runtime verification. Details in docs/LAYERED_DEPTH_CAPTURE.md.

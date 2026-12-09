@@ -201,3 +201,22 @@ layer or multi-view surface reconstruction, nor an implemented PBR solution.
 The baseline rendering (feature disabled) is unchanged, and saved .blend
 files still render without Simplify enabled. See
 [docs/MULTIVIEW_EXPERIMENT.md](docs/MULTIVIEW_EXPERIMENT.md).
+
+## v0.3.7: experimental two-surface geometric depth capture
+
+**EEVEE remains the priority over Cycles.** In Single Plane mode,
+*Capture Hidden Depth (Experimental)* optionally performs a second
+evaluated-BVH raycast per occupied orthographic pixel. Both surface depths
+are encoded in the **same 32-bit RGBA OpenEXR atlas**:
+
+- R = first depth; A = first-hit occupancy (both unchanged).
+- G = second surface depth; B = second-hit occupancy.
+
+The option is **OFF by default**, and the shader does **not yet sample G/B**.
+It does not improve the visible rendering at this stage. No additional GPU
+texture, GPU lookup or shader node is introduced for storing the data.
+Optional second raycasts increase **CPU capture work**. Six-view EEVEE
+golden comparisons, an EXR roundtrip, mirrored geometry, an open plane,
+source Restore and .blend reopen were tested in the supplied AppImage.
+Four render views were pixel-identical before/after this data-only change.
+See [docs/LAYERED_DEPTH_CAPTURE.md](docs/LAYERED_DEPTH_CAPTURE.md).

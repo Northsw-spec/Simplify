@@ -6,11 +6,12 @@ assert archive.exists()
 assert bpy.ops.preferences.addon_install(filepath=str(archive),overwrite=True)=={'FINISHED'}
 assert bpy.ops.preferences.addon_enable(module='simplify')=={'FINISHED'}
 import simplify
-assert simplify.bl_info['version']==(0,3,6)
+assert simplify.bl_info['version']==(0,3,7)
 assert hasattr(bpy.context.scene.simplify_settings,'depth_steps')
 assert hasattr(bpy.context.scene.simplify_settings,'depth_refine_steps')
 assert hasattr(bpy.context.scene.simplify_settings,'multiview_steps')
-print('SIMPLIFY_ZIP_INSTALL_V036_OK',bpy.app.version_string)
+assert hasattr(bpy.context.scene.simplify_settings,'capture_secondary_depth')
+print('SIMPLIFY_ZIP_INSTALL_V037_OK',bpy.app.version_string)
 assert bpy.ops.preferences.addon_disable(module='simplify')=={'FINISHED'}
 assert 'simplify' not in bpy.context.preferences.addons
-print('SIMPLIFY_ZIP_DISABLE_V036_OK')
+print('SIMPLIFY_ZIP_DISABLE_V037_OK')

@@ -139,12 +139,15 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
                                             settings.render_samples)
             image = make_atlas(tiles, resolution)
             if single:
-                depth_tiles = capture_depths(sources, frames, resolution)
+                depth_layer_count = 2 if settings.capture_secondary_depth else 1
+                depth_tiles = capture_depths(sources, frames, resolution,
+                                             layers=depth_layer_count)
                 projection_methods = [
                     'RAYBOX' if can_use_box_projection(depth_tiles[i*6:(i+1)*6])
                     else 'DEPTH_MARCH' for i in range(len(sources))]
                 if 'DEPTH_MARCH' in projection_methods:
                     depth_image = make_atlas(depth_tiles, resolution, data=True)
+                    depth_image['simplify_depth_layers'] = depth_layer_count
             if not single:
                 material = make_material(image)
             for index, source in enumerate(sources):
@@ -157,6 +160,9 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
                 else:
                     proxy = make_proxy(source, frames[index], material,
                                        index, len(sources), resolution)
+                if single:
+                    # Data-only secondary layer; no additional shader lookups.
+                    proxy['simplify_depth_layers'] = depth_layer_count if projection_methods[index] == 'DEPTH_MARCH' else 0
                 proxies.append(proxy)
             reserved_ids = set()
             for source, proxy in zip(sources, proxies):

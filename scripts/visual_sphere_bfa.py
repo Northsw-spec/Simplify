@@ -109,6 +109,7 @@ try:
     settings.depth_steps = int(os.environ.get('SIMPLIFY_DEPTH_STEPS', '32'))
     settings.depth_refine_steps = int(os.environ.get('SIMPLIFY_REFINE_STEPS', '3'))
     settings.multiview_steps = int(os.environ.get('SIMPLIFY_MULTIVIEW_STEPS', '0'))
+    settings.capture_secondary_depth = os.environ.get('SIMPLIFY_CAPTURE_SECONDARY_DEPTH', '0') == '1'
     set_camera(angles['diagonal'])
     assert bpy.ops.simplify.generate() == {'FINISHED'}
     proxy = bpy.context.view_layer.objects.active
