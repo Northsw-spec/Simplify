@@ -330,3 +330,19 @@ See docs/ATLAS_EDGE_PADDING.md for method, metrics and research.
 
 Detailed results, fixtures and web references:
 [docs/THIN_FEATURE_QUALITY_GATE.md](THIN_FEATURE_QUALITY_GATE.md).
+
+## v0.3.10 EEVEE thin-feature sample sweep / offline selector (local, 2026-12-09)
+
+- **PASS 78/78** Python unit tests, including 9 tests of profile selection,
+  both-metric thresholds, complete view coverage, missing values and NaN.
+- **PASS local EEVEE** thirteen-thin-rod fixture (diagonal and front) at
+  16, 24, 32 and 64 depth steps; original renders **pixel-identical**.
+- **PASS offline selector CLI** with real output PNG images: 32 steps
+  recommended at caller-supplied IoU≥0.65 and RGB MAE≤0.9 across both views.
+- **REJECTED, not merged into runtime**: interval-overlap shader changes
+  degraded both RGB and silhouette on thin rods; a final-hit validation
+  made the silhouette worse. Details in docs/DEPTH_PROFILE_SELECTION.md.
+- **PASS local add-on ZIP installation, enable and disable** in Bforartists.
+- **NOT MEASURED** hardware frame time, shader compile time, hardware GPU
+  memory. The measured improvement is fixture-specific; other geometry may
+  prefer a different budget, and high quality is not yet demonstrated.

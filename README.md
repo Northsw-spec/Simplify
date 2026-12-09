@@ -280,3 +280,20 @@ module and CLI allow strict side-by-side EEVEE verification without adding
 shader nodes, GPU texturing work or dependencies to the add-on. The golden
 PNG analysis CLI optionally uses Pillow; Bforartists itself has no new
 requirements. See [docs/THIN_FEATURE_QUALITY_GATE.md](docs/THIN_FEATURE_QUALITY_GATE.md).
+
+## v0.3.10: EEVEE quality-constrained sampling-budget selector
+
+A new **offline developer tool** chooses the lowest shader depth sampling
+budget that passes both user-defined RGB-error and silhouette-IoU floors
+**in every requested camera view**. It compares previously rendered PNGs,
+refuses mismatched originals or missing views, and does not change Simplify's
+quality defaults. No runtime shaders or atlas textures are altered.
+
+In local Bforartists software-EGL EEVEE tests with 13 thin rods, 32 coarse
+steps improved both metrics over 16: diagonal IoU **0.4995→0.6638**, front
+IoU **0.5699→0.6744**. At 64 steps diagonal RGB MAE **regressed** versus
+32, demonstrating non-monotonic quality. Using example thresholds IoU≥0.65
+and RGB MAE≤0.9, the selector recommended the **cheaper 32-step** profile.
+Mathematical segment-overlap variants did not pass quality gates and were
+rejected, not added to the shader. Full evidence, formula and reproduction:
+[docs/DEPTH_PROFILE_SELECTION.md](docs/DEPTH_PROFILE_SELECTION.md).
