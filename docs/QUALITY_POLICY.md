@@ -61,3 +61,15 @@ AppImage-based numerical roundtrip confirms near float32 error. This can
 increase packed scene size, system RAM and GPU memory. Maintain independent
 checks for true source geometry occlusion and shader depth quality: a more
 precise texture cannot correct a wrong projection model.
+
+
+## EEVEE before Cycles; node hygiene without quality regression
+
+The primary target is the user-supplied Bforartists 3.5.1 EEVEE render
+engine. EEVEE visual correctness and robust production workflows are
+required **before** claiming Cycles readiness. Do not equate Blender graph
+node count with GPU instructions, frame time or texture fetches. Share exact
+math subexpressions and factor affine ray projection; preserve sampling
+count unless a controlled EEVEE render establishes equivalent or superior
+accuracy. Require image golden regressions, mathematical unit tests and
+node budget reporting for changes to shared shader code.

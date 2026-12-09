@@ -182,3 +182,24 @@ software EGL. The branch's **new code requires its own CI check** after push.
   silhouettes and PBR are still the key outstanding tasks.
 - **NOT RUN** hardware GPU memory/compiler benchmarking; EXR consumes more
   memory than RGBA8 PNG and must be budgeted for large batches.
+
+
+## v0.3.5 EEVEE-first MathGraph experiment, local Bforartists (2026-12-09)
+
+- **PASS 38/38** pure Python tests, including five tests of MathGraph's
+  ordered-input exact expression cache and three-input MULTIPLY_ADD nodes.
+- **PASS T1 in local AppImage:** cube RAYBOX and rotated ellipsoid
+  DEPTH_MARCH 32+3 generated and packed; restore removed owned atlases.
+- **T1 metric:** depth shader graph **1,056 nodes**, **1,924 links**,
+  **248 MULTIPLY_ADD** and **37 Image Texture** nodes; previously 1,309
+  nodes and 2,180 links with unchanged depth sample budget.
+- **PASS T2 local four-view equivalence:** same six-color ellipsoid, EEVEE,
+  360x360, four fixed angles; max and mean RGBA pixel difference zero versus
+  old v0.3.4 output. This does **not** solve current color/silhouette errors
+  versus the real 3D source mesh.
+- **NOT MEASURED:** hardware GPU frame rate, shader compile time, memory,
+  actual executed texture fetch count; node count isn't frame time.
+- **NOT VERIFIED:** full multiview reconstruction, cutout transparency,
+  true albedo/normal/PBR, Cycles. EEVEE must be completed first.
+- **Exact in-GitHub commit** not separately executed in Bforartists by CI;
+  the above results are from the locally tested implementation.

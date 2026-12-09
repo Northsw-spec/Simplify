@@ -17,25 +17,11 @@ import bpy
 from mathutils import Matrix, Vector
 
 from .layout import atlas_grid
+from .shader_math import MathGraph
 
 
 def _matmul(a, b):
     return a @ b
-
-
-def _operation(nodes, links, operation, a, b=None, label=None):
-    node = nodes.new('ShaderNodeMath')
-    node.operation = operation
-    if label:
-        node.label = label
-    for index, value in enumerate((a, b)):
-        if value is None:
-            continue
-        if isinstance(value, (int, float)):
-            node.inputs[index].default_value = float(value)
-        else:
-            links.new(value, node.inputs[index])
-    return node.outputs[0]
 
 
 def _voperation(nodes, links, operation, a, b=None):
@@ -70,8 +56,10 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
         links = material.node_tree.links
         nodes.clear()
 
-        def f(op, a, b=None, label=None):
-            return _operation(nodes, links, op, a, b, label)
+        # Reuse exact expressions in this one material. Never reorder FP inputs.
+        math_graph = MathGraph(nodes, links)
+        f = math_graph.operation
+        mul_add = math_graph.multiply_add
 
         texcoords = nodes.new('ShaderNodeTexCoord')
         texcoords.object = anchor
@@ -229,8 +217,8 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
                 f('MULTIPLY',vz_weight,d.outputs['Z']))
 
             def projected_uv(t):
-                return (f('ADD',u_origin,f('MULTIPLY',u_slope,t)),
-                        f('ADD',v_origin,f('MULTIPLY',v_slope,t)))
+                return (mul_add(u_slope,t,u_origin),
+                        mul_add(v_slope,t,v_origin))
 
             atlas_u_origin=f('DIVIDE',f('ADD',tile_col,
                 f('ADD',inset,f('MULTIPLY',u_origin,width))),float(columns))
@@ -240,8 +228,8 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
             atlas_v_slope=f('MULTIPLY',v_slope,width/float(rows))
 
             def atlas_uv_at(t):
-                pu=f('ADD',atlas_u_origin,f('MULTIPLY',atlas_u_slope,t))
-                pv=f('ADD',atlas_v_origin,f('MULTIPLY',atlas_v_slope,t))
+                pu=mul_add(atlas_u_slope,t,atlas_u_origin)
+                pv=mul_add(atlas_v_slope,t,atlas_v_origin)
                 out=nodes.new('ShaderNodeCombineXYZ')
                 links.new(pu,out.inputs['X'])
                 links.new(pv,out.inputs['Y'])
@@ -259,7 +247,7 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
             depth_slope=f('MULTIPLY',-1.0,f('MULTIPLY',sgn,da))
 
             def depth_at(t):
-                return f('ADD',depth_origin,f('MULTIPLY',depth_slope,t))
+                return mul_add(depth_slope,t,depth_origin)
 
             # First-hit search against orthographic source depth.
             # High-sampling experimental POC, not the optimized original shader.
@@ -267,7 +255,7 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
             seen=0.0
             first_t=0.0
             for iteration in range(depth_steps+1):
-                t=f('ADD',enter,f('MULTIPLY',span,float(iteration)/depth_steps))
+                t=mul_add(span,float(iteration)/depth_steps,enter)
                 uu,vv=projected_uv(t)
                 sampler=nodes.new('ShaderNodeTexImage')
                 sampler.image=depth_image
@@ -287,7 +275,7 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
                 occupied=f('GREATER_THAN',sampler.outputs['Alpha'],.5)
                 candidate=f('MULTIPLY',occupied,f('MULTIPLY',reached,inside))
                 take=f('MULTIPLY',f('SUBTRACT',1.0,seen),candidate)
-                first_t=f('ADD',first_t,f('MULTIPLY',take,t))
+                first_t=mul_add(take,t,first_t)
                 seen=f('ADD',seen,take)
             # Bounded bisection of the earliest occupied coarse interval.
             # BCON26's low texture lookup count is not a quality ceiling.
@@ -346,6 +334,7 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
         output = nodes.new('ShaderNodeOutputMaterial')
         links.new(mixed.outputs[0], output.inputs['Surface'])
         material['simplify_affine_depth'] = projection_method == 'DEPTH_MARCH'
+        material['simplify_shared_math_expressions'] = math_graph.cache_hits
         material['simplify_mode'] = 'SINGLE_RAYBOX_POC'
         material['simplify_projection_method'] = projection_method
         material['simplify_depth_steps'] = depth_steps if projection_method == 'DEPTH_MARCH' else 0

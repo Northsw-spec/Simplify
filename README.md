@@ -167,3 +167,18 @@ Four-view rotated-sphere RGB errors stayed practically unchanged: improved
 precision does **not** by itself resolve the dominant-view occlusion bug.
 A saved single-plane .blend reopened without add-on and reproduced exact
 RGBA pixels. Higher GPU/VRAM cost on hardware remains **NOT MEASURED**.
+
+
+## v0.3.5: EEVEE-first, lean MathGraph without fewer depth samples
+
+EEVEE in Bforartists 3.5.1 is the **primary production target**; Cycles
+comes after EEVEE appearance, alpha, PBR and stability are verified. The
+single-plane shader now builds math via a bpy-independent `MathGraph` helper
+and shares exact common subexpressions, avoiding reassociation or reordered
+floating-point operations. `MULTIPLY_ADD` evaluates affine `a*b+c` in one
+EEVEE-supported node instead of two. In local AppImage 32+3 tests, graph
+nodes decreased **1309 -> 1056** with **37 Image Texture nodes unchanged**.
+Four 360x360 EEVEE RGBA sphere renders matched the previous local graph
+**pixel-for-pixel**. This is graph equivalence, not proof of good PBR or
+correct multiview occlusion, and not a hardware GPU speedup benchmark.
+Research, formulas and limits: [docs/EEVEE_FIRST_ARCHITECTURE.md](docs/EEVEE_FIRST_ARCHITECTURE.md).
