@@ -48,11 +48,20 @@ class EnvelopeRayTests(unittest.TestCase):
             q=m.virtual_plane_hit(p,n,n,center)
             self.assertEqual(m.virtual_uv(q,center,right,up,4.),(.75,.375))
 
+    def test_bidirectional_ray_parameterization_is_invariant(self):
+        for incoming in ((1.,0.,0.),(-1.,0.,0.)):
+            q=m.virtual_plane_hit((2.,.4,-.8),incoming,(1.,0.,0.))
+            self.assertAlmostEqual(q[0],0.)
+            self.assertAlmostEqual(q[1],.4)
+            self.assertAlmostEqual(q[2],-.8)
+
     def test_invalid_rays_rejected(self):
         with self.assertRaises(ValueError):
             m.virtual_plane_hit((0,0,0),(1,0,0),(0,0,1))
-        with self.assertRaises(ValueError):
-            m.virtual_plane_hit((0,0,0),(0,0,-1),(0,0,1))
+        # Reversing line parameterization must not alter the intersection.
+        self.assertEqual(
+            m.virtual_plane_hit((0,0,2),(0,0,-1),(0,0,1)),
+            (0.,0.,0.))
         with self.assertRaises(ValueError):
             m.virtual_plane_hit((math.nan,0,0),(0,0,1),(0,0,1))
         with self.assertRaises(ValueError):

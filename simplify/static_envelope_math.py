@@ -27,8 +27,8 @@ def virtual_plane_hit(position, eye_ray_toward_camera, view_back, center=(0.,0.,
         if len(vec)!=3 or not all(math.isfinite(x) for x in vec):
             raise ValueError('Invalid non-finite or non-3D vector')
     d=dot(eye_ray_toward_camera,view_back)
-    if d<=1e-6:
-        raise ValueError('Viewing ray parallel/backwards to virtual plane')
+    if abs(d)<=1e-6:
+        raise ValueError('Viewing ray parallel to virtual plane')
     t=-dot(tuple(position[i]-center[i] for i in range(3)),view_back)/d
     return tuple(position[i]+eye_ray_toward_camera[i]*t for i in range(3))
 

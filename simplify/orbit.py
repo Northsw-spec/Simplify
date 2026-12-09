@@ -247,8 +247,13 @@ def make_orbit_material(image, center, source_rotation,
                              view_back.outputs['Vector']))
             denominator = envelope_dot(geometry.outputs['Incoming'],
                                        view_back.outputs['Vector'])
-            travel = f('DIVIDE', numerator,
-                       f('MAXIMUM', .000001, denominator))
+            # Preserve the SIGN of the incoming-ray dot product.
+            # In actual BFA/EEVEE, Geometry.Incoming and Camera->World
+            # vector transforms can produce a valid negative denominator.
+            # Clamping it with MAXIMUM(positive epsilon) sent Q far beyond
+            # the atlas and rendered the whole envelope transparent.
+            # Blender's DIVIDE node already handles exact zero safely.
+            travel = f('DIVIDE', numerator, denominator)
             step = nodes.new('ShaderNodeVectorMath')
             step.operation = 'SCALE'
             links.new(geometry.outputs['Incoming'], step.inputs[0])
