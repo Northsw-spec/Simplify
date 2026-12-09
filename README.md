@@ -297,3 +297,23 @@ and RGB MAE≤0.9, the selector recommended the **cheaper 32-step** profile.
 Mathematical segment-overlap variants did not pass quality gates and were
 rejected, not added to the shader. Full evidence, formula and reproduction:
 [docs/DEPTH_PROFILE_SELECTION.md](docs/DEPTH_PROFILE_SELECTION.md).
+
+
+## v0.3.11 – EEVEE thin-feature preflight and optional safe cancellation
+
+The single-card generator now diagnoses projected source geometry with occupied
+depth runs just 1–2 texels wide. **Diagnose Thin Details** defaults on and
+warns about potential aliasing without changing the existing shader.
+**Protect Thin Details (Abort)** defaults off and lets users preserve their
+originals instead of generating an impostor when the diagnostic detects risk.
+The proxy records the result for further inspection.
+
+Local Bforartists 3.5.1 AppImage testing flagged a 13-rod thin grill, but
+did not flag the rotated solid ellipsoid. The opt-in cancel preserved original
+objects and left no owned atlas; generation and Restore without protection
+passed. **88/88** local Python tests passed. A 2×2 subpixel BVH experiment
+improved silhouette IoU but **increased RGB error** and was rejected.
+**This change does not improve the rendered image, increase GPU cost or alter
+shader nodes.** It warns about an existing limitation and prevents unsafe
+conversions when requested.
+See [docs/THIN_FEATURE_PREFLIGHT.md](docs/THIN_FEATURE_PREFLIGHT.md).

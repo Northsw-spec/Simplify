@@ -346,3 +346,24 @@ Detailed results, fixtures and web references:
 - **NOT MEASURED** hardware frame time, shader compile time, hardware GPU
   memory. The measured improvement is fixture-specific; other geometry may
   prefer a different budget, and high quality is not yet demonstrated.
+
+
+## v0.3.11 EEVEE thin-detail preflight (local test, 2026-12-09)
+
+- **PASS 88/88** local Python tests (10 new preflight cases).
+- **PASS** Bforartists 3.5.1: six-view depth scan flagged the rotated
+  13-rod grill (thin occupancy ratio up to 0.871), not the thick ellipsoid.
+- **PASS** optional conversion abort left the original visible, without
+  proxy objects or orphaned owned atlas images.
+- **PASS** with protection disabled, normal generation recorded
+  diagnostic metadata and subsequent Restore cleaned up.
+- **PASS** local v0.3.11 add-on ZIP installation, enable and disable.
+- **REJECTED** supersampled BVH depth experiments: 2×2 any-hit
+  raised silhouette IoU but worsened RGB MAE in both thin-rod views;
+  3/4 coverage worsened both metrics. Neither is included.
+- **UNMODIFIED** rendered reconstruction, node count and texture fetches.
+  Preflight uses existing depth tile data on CPU at capture time.
+- **NOT RUN** hardware GPU benchmarks or an independent EEVEE
+  visual regression for the exact new GitHub commit.
+
+See docs/THIN_FEATURE_PREFLIGHT.md for formulas and measured results.

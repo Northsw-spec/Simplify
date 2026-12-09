@@ -58,6 +58,16 @@ class SIMPLIFY_PG_settings(bpy.types.PropertyGroup):
         description="Use second surface G/B to reject ray hits behind the view's second surface; experimental",
         default=False,
     )
+    warn_thin_features: BoolProperty(
+        name='Diagnose Thin Details',
+        description='Analyze already captured depth tiles for 1–2 texel wide features; heuristic warning, not a visual test',
+        default=True,
+    )
+    abort_on_thin_risk: BoolProperty(
+        name='Protect Thin Details (Abort)',
+        description='Cancel impostor generation before hiding any original mesh if thin-feature risk is detected; opt-in fail-safe',
+        default=False,
+    )
     depth_steps: IntProperty(
         name='Custom Depth Steps',
         description='4-128 march intervals; larger values use more shader resources',
@@ -91,6 +101,10 @@ class SIMPLIFY_PT_main(bpy.types.Panel):
             column.prop(settings, 'multiview_steps')
             column.prop(settings, 'capture_secondary_depth')
             column.prop(settings, 'use_layered_visibility')
+            column.prop(settings, 'warn_thin_features')
+            column.prop(settings, 'abort_on_thin_risk')
+            if settings.abort_on_thin_risk:
+                column.label(text='Thin detail risk cancels conversion', icon='INFO')
             if settings.use_layered_visibility:
                 column.label(text='Experimental: uses two-depth interval', icon='ERROR')
             elif settings.capture_secondary_depth:

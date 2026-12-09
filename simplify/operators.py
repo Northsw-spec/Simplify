@@ -7,6 +7,7 @@ import bpy
 
 from .atlas import make_atlas
 from .depth import capture_depths
+from .thin_preflight import analyze_source_depths
 from .depth_math import can_use_box_projection
 from .quality import resolve_depth_steps, validate_refinement_steps
 from .capture import capture_sources
@@ -132,6 +133,7 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
         image = None
         depth_image = None
         projection_methods = []
+        preflight = []
         material = None
         proxies = []
         try:
@@ -146,6 +148,29 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
                 projection_methods = [
                     'RAYBOX' if can_use_box_projection(depth_tiles[i*6:(i+1)*6])
                     else 'DEPTH_MARCH' for i in range(len(sources))]
+                # Pure CPU preflight on depth tiles already captured. No extra
+                # rays, shader nodes or runtime texture reads. It is an image-
+                # space aliasing RISK warning, never a proof of visual quality.
+                if settings.warn_thin_features or settings.abort_on_thin_risk:
+                    preflight = [analyze_source_depths(
+                        depth_tiles[i*6:(i+1)*6], resolution)
+                        for i in range(len(sources))]
+                    at_risk = [sources[i].name for i, report in enumerate(preflight)
+                               if report['risk']]
+                    if at_risk and settings.abort_on_thin_risk:
+                        # Controlled cancellation, not an operator error: do
+                        # not hide user meshes or leave owned atlas assets.
+                        if image is not None:
+                            bpy.data.images.remove(image)
+                            image = None
+                        self.report({'WARNING'},
+                                    'Thin-detail risk: originals preserved; skipped impostors for '
+                                    + ', '.join(at_risk[:3]))
+                        return {'CANCELLED'}
+                    if at_risk and settings.warn_thin_features:
+                        self.report({'WARNING'},
+                                    'Potential thin-detail loss (1-2 texel runs): '
+                                    + ', '.join(at_risk[:3]) + '; inspect renders')
                 if 'DEPTH_MARCH' in projection_methods:
                     depth_image = make_atlas(depth_tiles, resolution, data=True)
                     depth_image['simplify_depth_layers'] = depth_layer_count
@@ -165,6 +190,11 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
                 if single:
                     # Data-only secondary layer; no additional shader lookups.
                     proxy['simplify_depth_layers'] = depth_layer_count if projection_methods[index] == 'DEPTH_MARCH' else 0
+                    if preflight:
+                        report = preflight[index]
+                        proxy['simplify_thin_detail_risk'] = bool(report['risk'])
+                        proxy['simplify_thin_detail_ratio'] = float(report['max_suspect_thin_ratio'])
+                        proxy['simplify_thin_detail_faces_json'] = json.dumps(report['suspect_faces'])
                 proxies.append(proxy)
             reserved_ids = set()
             for source, proxy in zip(sources, proxies):
