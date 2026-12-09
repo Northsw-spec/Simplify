@@ -1,11 +1,11 @@
 # STYRDOKUMENT – Simplify för Bforartists 3.5.1
-**Version:** 1.3 (styrande produkt- och teknikdokument)  
+**Version:** 1.4 (styrande produkt- och teknikdokument)  
 **Datum:** 2026-12-09  
 **Repository:** https://github.com/Northsw-spec/Simplify  
 **Masterprompt:** [MASTERPROMPT.md](MASTERPROMPT.md)  
 **Gäller för:** hela produktlivscykeln från arkitektur och prototyp till release, export och underhåll.
 
-> **Produktmål:** Simplify ska bli en komplett, pålitlig och **kvalitetsledande** impostor-generator i **Bforartists 3.5.1**, med uttrycklig ambition att **överträffa Imposter Cards/BCON26 både visuellt och funktionellt**. Tekniken från föredraget är en jämförelsebaslinje, **inte** ett tak för samplingar, djuprekonstruktion, shaderkomplexitet, källvyer, materialstöd, renderlägen eller nya funktioner. **Absolut första produktprioriteten är en helt mjuk orbit utan någon snapping alls.** Visuell fidelitet (texturer, ljus, skuggor, ocklusion, PBR och övriga detaljer) är **nästa prioritet, inte samma eller högre prioritet**. Korrekt rekonstruktion och därefter högsta verifierade bildfidelitet prioriteras framför att imitera referensens låga textursamplingskostnad; prestanda, resursgränser och användardata måste fortsatt hanteras ansvarsfullt.
+> **Produktmål:** Simplify ska bli en komplett, pålitlig och **kvalitetsledande** impostor-generator i **Bforartists 3.5.1**, med uttrycklig ambition att **överträffa Imposter Cards/BCON26 både visuellt och funktionellt**. Tekniken från föredraget är en jämförelsebaslinje, **inte** ett tak för samplingar, djuprekonstruktion, shaderkomplexitet, källvyer, materialstöd, renderlägen eller nya funktioner. **Absolut första produktprioriteten är en helt mjuk orbit utan någon snapping alls.** Visuell fidelitet (texturer, ljus, skuggor, ocklusion, PBR och övriga detaljer) är **nästa prioritet, inte samma eller högre prioritet**. **EEVEE prioriteras alltid före Cycles inom båda stegen; EEVEE är den primära renderingsmotorn.** Korrekt rekonstruktion och därefter högsta verifierade bildfidelitet prioriteras framför att imitera referensens låga textursamplingskostnad; prestanda, resursgränser och användardata måste fortsatt hanteras ansvarsfullt.
 
 **Viktigt:** Detta är en kravspecifikation, inte en beskrivning av färdig kod. En grön CI-körning bevisar inte att en visuell Blender-shader fungerar. Ord som "exakt", "identisk", "en draw call" och "snabbare" kräver mätdata.
 
@@ -20,6 +20,18 @@
 3. **VIKTIG DISTINKTION SOM INTE FÅR MISSTOLKAS:** **”Visuell kvalitet på en mjuk orbit” är INTE en del av den senare P1-prioriteten när det gäller mjukheten själv.** Kontinuiteten och total avsaknad av snapping är P0 oavsett om felet manifesteras i siluett, textur, vinkelval, materialsampling eller en särskild bildruta. Om ett visuellt fel orsakar ett abrupt hopp är det **P0**. Statiska fidelitetsfel utan snapping hör till **P1**.
 4. **BLOCKERANDE ACCEPTANS:** P0-ORBIT måste verifieras separat i **verklig Bforartists 3.5.1**: kontinuerlig 360°-rotation, delgradiga vinkelsteg över varje vygräns, variabel elevation och distans, långsamma/snabba rörelser, både viewport och renderad/animerad sekvens. Registrera jämförbara bilder/video och granska orientering, konturer och temporal kontinuitet bildruta för bildruta, inklusive gränsögonblick. Ingen observerbar snapping tolereras. En handfull stillvyer, endast genomsnittlig temporal residual, förbättrad IoU eller grön CI räcker **inte** som PASS.
 5. **STOPPREGEL OCH ARBETSORDNING:** Så länge P0-ORBIT inte verifierats är den **öppen, blockerande och viktigast att lösa**. Ändra inte dess status till godkänd via bättre texturer, ljus eller skuggor. P1-forskning kan stödja P0-lösningen men får inte ersätta den. Om helt mjuk orbit inte kan visas ska status vara **FAILED / NOT VERIFIED** och ingen release eller påstådd måluppfyllelse ske. Det finns inget underförstått undantag.
+
+---
+
+## 0B. ABSOLUT RENDERINGSORDNING – EEVEE FÖRE CYCLES
+
+**Projektägarbeslut 2026-12-09. Normativt för all fortsatt arkitektur, implementation, testning och releaseplanering.**
+
+1. **EEVEE (`BLENDER_EEVEE`) i Bforartists 3.5.1 är alltid primär motor. Cycles är sekundär.** Prioritera EEVEE-stöd, korrekthet, prestanda och testning före motsvarande arbete i Cycles.
+2. **P0-ORBIT är alltjämt absolut högsta produktkrav.** Uppnå och verifiera först **helt mjuk orbit utan snapping i EEVEE**; förbättra därefter **EEVEE-bildfidelitet i P1** (textur, ljus, skuggor, ocklusion, PBR). Cycles kan tillkomma som separat senare kompatibilitetsnivå men får inte blandas ihop med eller ersätta dessa krav.
+3. **Inget Cycles-beroende får hindra eller försena EEVEE:** Arkitektur, shaderlösning, testgrindar och releaseplanering ska inte kräva Cycles-paritet för att gå vidare med EEVEE. Om backenddelning skapar en konflikt prioriteras korrekt EEVEE-beteende; dokumentera eventuell Cycles-begränsning.
+4. **Verifiera i rätt motor:** EEVEE-P0-ORBIT och EEVEE-P1-BILDFIDELITET ska redovisas separat. Cycles-test ger aldrig EEVEE-PASS; Cycles-funktioner som inte testats ska heta NOT VERIFIED/NOT RUN. Säg inte att produkten stöder Cycles utan faktisk separat verifiering.
+5. **Omfattning:** Detta styr motordisciplinen *inom* P0 och P1 och ändrar **inte** prioriteringen att mjuk orbit utan snapping alltid kommer före all fidelitetsutveckling.
 
 ---
 
@@ -76,7 +88,7 @@ Observerade delar ska citeras med tidsstämpel där möjligt (exempel: ungefär 
 | Primär värd | **Bforartists 3.5.1** |
 | Python-API | Blender **3.5.1 `bpy`**, verifierad med faktisk målinstallation |
 | Add-on-format | Traditionellt paket med `bl_info`, `register`, `unregister`, installerbar ZIP |
-| Renderbakning | Eevee **`BLENDER_EEVEE`** i 3.5; Cycles om separat verifierat |
+| Renderbakning | **EEVEE `BLENDER_EEVEE` i Bforartists 3.5.1 är primär och obligatorisk först**; Cycles är sekundär och verifieras separat först efter EEVEE-prioriterade mål |
 | Material | Blender 3.5 shader nodes, självständig funktion i sparad .blend-fil |
 | UI | Bforartists 3.5.1 3D View/Sidebar och korrekta operators/panels |
 | Primär distributionsform | Installations-ZIP + källkod + dokumenterade tester |
@@ -281,7 +293,7 @@ En exporterad mesh/glTF med vanliga material är **inte likvärdig** med överf�
 
 ### 9.0 Separat blockerande acceptans – T2-ORBIT (F-000)
 
-**T2-ORBIT genomförs och rapporteras före P1-fidelitetsgaten.** Bygg kamerasekvenser med ett helt 360°-varv och flera elevationsbanor, i både fri användarviewport och renderad kamera. Prova långsamma delgradiga steg, gränsvinklar mellan alla samplingsvyer, olika zoom/avstånd och olika hastigheter. Analysera *förändringen mellan intilliggande bildrutor* och leta efter diskreta steg i visad vy, orientering, kontur, alpha och andra plötsliga visuella växlingar; jämför med kontinuerligt rörelseindata. Dokumentera sekvenser, testmiljö, observerade fel och manuell granskning. **Noll observerbar snapping är acceptanskravet.** Mätvärden kan stödja kontrollen, men ett tröskelvärde för genomsnittlig bildkvalitet får aldrig kompensera för ett synligt hopp.
+**T2-ORBIT körs i EEVEE i Bforartists 3.5.1 och genomförs/rapporteras före P1-fidelitetsgaten. Cycles-verifiering får inte ersätta eller försena EEVEE.** Bygg kamerasekvenser med ett helt 360°-varv och flera elevationsbanor, i både fri användarviewport och renderad kamera. Prova långsamma delgradiga steg, gränsvinklar mellan alla samplingsvyer, olika zoom/avstånd och olika hastigheter. Analysera *förändringen mellan intilliggande bildrutor* och leta efter diskreta steg i visad vy, orientering, kontur, alpha och andra plötsliga visuella växlingar; jämför med kontinuerligt rörelseindata. Dokumentera sekvenser, testmiljö, observerade fel och manuell granskning. **Noll observerbar snapping är acceptanskravet.** Mätvärden kan stödja kontrollen, men ett tröskelvärde för genomsnittlig bildkvalitet får aldrig kompensera för ett synligt hopp.
 
 **Observera:** T2-ORBIT avser *rörelsens kontinuitet*, inte texturers skärpa, ljus, skuggor eller statisk ocklusionsfidelitet. Dessa ligger i P1, **så länge de inte orsakar snapping**; sådana diskontinuiteter är alltid P0. Varken fler vyer, interpolering eller förbättrad stillbild är ett fullgott substitut för den godkända orbitsekvensen.
 
@@ -386,7 +398,7 @@ Allt behöver **inte** byggas om på en gång. Nuvarande v0.1.0-prototyp i PR #1
 | Milstolpe | Leverabel | Grind till nästa |
 |---|---|---|
 | **M0 – Baslinje** | Reproducera PR #1 och validera grundläggande capture, atlas, pack och rollback i målapp | T1 PASS eller buggar dokumenterade och åtgärdade |
-| **M1 – Kärnshader och absolut orbitkrav** | Äkta single-plane perspektivprojektion samt **F-000: helt mjuk orbit utan snapping**; testbar matematik | **T2-ORBIT PASS i riktig Bforartists 3.5.1**, plus T0/T2 för matematik och shader |
+| **M1 – Kärnshader och absolut orbitkrav** | Äkta single-plane perspektivprojektion samt **F-000: helt mjuk orbit utan snapping i EEVEE**; testbar matematik | **T2-ORBIT PASS i riktig Bforartists 3.5.1 EEVEE**, plus T0/T2 för matematik och shader |
 | **M2 – Djup/PBR** | Fullt kanalpackad materialbakning, normal/roughness/metal/AO/emission, Depth Editor, multi-slice | T1/T2 PASS på golden fixtures |
 | **M3 – Geometrilägen** | Single/Tri/Six med lämpliga skuggor/reflektioner och dokumenterade avvikelser | T2 PASS per läge |
 | **M4 – Produktivitet** | Adaptive atlas, många objekt, ombakning, join och kamera-LOD | T1/T3/T4 PASS |
@@ -430,7 +442,7 @@ Varje milstolpe avslutas med redovisad commit, miljö, testmatris, kvarvarande f
 
 En första fullständig release får godkännas först om följande checkpunkter är uppfyllda:
 
-- [ ] **F-000/P0-ORBIT VERIFIERAD FÖRST: helt mjuk orbit TOTALT utan snapping.** T2-ORBIT har passerat på riktig Bforartists 3.5.1 med dokumenterad långsam/snabb 360°-orbitering, varierad elevation/distans, gränsvinkelgranskning och ingen synlig diskontinuitet. **Kan inte ersättas av P1-bildkvalitet.**
+- [ ] **F-000/P0-ORBIT VERIFIERAD FÖRST I EEVEE: helt mjuk orbit TOTALT utan snapping.** T2-ORBIT har passerat på riktig Bforartists 3.5.1 EEVEE med dokumenterad långsam/snabb 360°-orbitering, varierad elevation/distans, gränsvinkelgranskning och ingen synlig diskontinuitet. **Kan inte ersättas av P1-bildkvalitet.**
 - [ ] Installerar, aktiverar, avaktiverar och kör i **Bforartists 3.5.1**.
 - [ ] F-001–F-010 inklusive **äkta single-plane** är **VERIFIED** i riktig målapp.
 - [ ] PBR-pipeline, depth editor och multi-slice har accepterade visuella tester.
@@ -444,6 +456,6 @@ En första fullständig release får godkännas först om följande checkpunkter
 - [ ] Inga öppna kritiska fel, otestade säkerhetsrisker eller regressionsbrott.
 - [ ] Källkod, installations-ZIP, manual, testfixture, licens och ändringslogg motsvarar exakt release-commit.
 
-**Projektets bindande PRODUKTPRIORITET är: 1) P0: totalt mjuk orbit utan snapping → 2) P1: visuell kvalitet (texturer, ljus, skuggor, ocklusion, PBR m.m.) → 3) övrig funktionalitet, prestandaoptimering och export.** Dataintegritet, Bforartists-kompatibilitet, säkerhet och robusthet är parallella obligatoriska tekniska ramar, inte ett argument för att flytta snapping från P0 till P1. **Mjukhetens visuella och temporala stabilitet tillhör ALLTID P0.** Referensens låga samplingskostnad begränsar aldrig val av korrektare metod. All optimering som försämrar kvalitet måste vara ett explicit, mätt och användarvalt kvalitetsläge.
+**Projektets bindande PRODUKTPRIORITET är: 1) P0: totalt mjuk orbit utan snapping → 2) P1: visuell kvalitet (texturer, ljus, skuggor, ocklusion, PBR m.m.) → 3) övrig funktionalitet, prestandaoptimering och export. Inom P0 och P1 gäller strikt motorordning EEVEE → Cycles.** Dataintegritet, Bforartists-kompatibilitet, säkerhet och robusthet är parallella obligatoriska tekniska ramar, inte ett argument för att flytta snapping från P0 till P1. **Mjukhetens visuella och temporala stabilitet tillhör ALLTID P0.** Referensens låga samplingskostnad begränsar aldrig val av korrektare metod. All optimering som försämrar kvalitet måste vara ett explicit, mätt och användarvalt kvalitetsläge.
 
 **Sanning före färdigflagga:** Om målet ännu inte är uppnått är rätt status *ofärdig*, även om Python-tester och GitHub Actions är gröna.
