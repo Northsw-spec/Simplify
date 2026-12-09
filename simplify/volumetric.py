@@ -395,7 +395,7 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
         if projection_method == 'ORBIT':
             from .orbit import make_orbit_material
             material = make_orbit_material(
-                image, center, rotation, source_index, source_count, resolution)
+                image, center, rotation, source_index, source_count, resolution, side)
         elif projection_method == 'VIRTUAL3':
             from .virtual_planes_nodes import make_virtual_planes_material
             material = make_virtual_planes_material(
@@ -421,11 +421,19 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
         proxy = bpy.data.objects.new('Simplify_' + source.name, mesh)
         source_collection.objects.link(proxy)
         proxy.matrix_world = matrix @ uniform
-        track = proxy.constraints.new('TRACK_TO')
-        track.name = 'Simplify: face bake camera'
-        track.target = camera
-        track.track_axis = 'TRACK_Z'
-        track.up_axis = 'UP_Y'
+        if projection_method == 'ORBIT':
+            # Scene-camera TRACK_TO conflicts with the user's free VIEW_3D
+            # navigation and can expose a quad edge in viewport orbit.
+            # Use explicit quaternion alignment from the active viewport,
+            # with scene-camera orientation for headless/rendering.
+            proxy.rotation_mode = 'QUATERNION'
+            proxy.rotation_quaternion = camera.matrix_world.to_quaternion()
+        else:
+            track = proxy.constraints.new('TRACK_TO')
+            track.name = 'Simplify: face bake camera'
+            track.target = camera
+            track.track_axis = 'TRACK_Z'
+            track.up_axis = 'UP_Y'
         proxy['simplify_anchor'] = anchor.name
         proxy['simplify_source'] = source.name
         proxy['simplify_kind'] = ('SINGLE_ORBIT_POC' if projection_method == 'ORBIT'
@@ -436,7 +444,11 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
         proxy['simplify_refine_steps'] = refine_steps if projection_method == 'DEPTH_MARCH' else 0
         proxy['simplify_multiview_steps'] = fusion_steps if projection_method == 'DEPTH_MARCH' else 0
         proxy['simplify_layer_window'] = bool(layer_window and projection_method == 'DEPTH_MARCH')
-        proxy['simplify_version'] = '0.3.9' if projection_method == 'VIRTUAL3' else '0.3.8'
+        proxy['simplify_version'] = '0.3.14' if projection_method == 'ORBIT' else (
+            '0.3.9' if projection_method == 'VIRTUAL3' else '0.3.8')
+        if projection_method == 'ORBIT':
+            from .view_tracking import ensure_view_tracking
+            ensure_view_tracking()
         return proxy
     except Exception:
         if proxy is not None:
