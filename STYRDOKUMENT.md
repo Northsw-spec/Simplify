@@ -1,13 +1,25 @@
 # STYRDOKUMENT – Simplify för Bforartists 3.5.1
-**Version:** 1.2 (styrande produkt- och teknikdokument)  
+**Version:** 1.3 (styrande produkt- och teknikdokument)  
 **Datum:** 2026-12-09  
 **Repository:** https://github.com/Northsw-spec/Simplify  
 **Masterprompt:** [MASTERPROMPT.md](MASTERPROMPT.md)  
 **Gäller för:** hela produktlivscykeln från arkitektur och prototyp till release, export och underhåll.
 
-> **Produktmål:** Simplify ska bli en komplett, pålitlig och **kvalitetsledande** impostor-generator i **Bforartists 3.5.1**, med uttrycklig ambition att **överträffa Imposter Cards/BCON26 både visuellt och funktionellt**. Tekniken från föredraget är en jämförelsebaslinje, **inte** ett tak för samplingar, djuprekonstruktion, shaderkomplexitet, källvyer, materialstöd, renderlägen eller nya funktioner. Högsta verifierade bildkvalitet och korrekt rekonstruktion prioriteras framför att imitera referensens låga textursamplingskostnad; prestanda, resursgränser och användardata måste fortsatt hanteras ansvarsfullt.
+> **Produktmål:** Simplify ska bli en komplett, pålitlig och **kvalitetsledande** impostor-generator i **Bforartists 3.5.1**, med uttrycklig ambition att **överträffa Imposter Cards/BCON26 både visuellt och funktionellt**. Tekniken från föredraget är en jämförelsebaslinje, **inte** ett tak för samplingar, djuprekonstruktion, shaderkomplexitet, källvyer, materialstöd, renderlägen eller nya funktioner. **Absolut första produktprioriteten är en helt mjuk orbit utan någon snapping alls.** Visuell fidelitet (texturer, ljus, skuggor, ocklusion, PBR och övriga detaljer) är **nästa prioritet, inte samma eller högre prioritet**. Korrekt rekonstruktion och därefter högsta verifierade bildfidelitet prioriteras framför att imitera referensens låga textursamplingskostnad; prestanda, resursgränser och användardata måste fortsatt hanteras ansvarsfullt.
 
 **Viktigt:** Detta är en kravspecifikation, inte en beskrivning av färdig kod. En grön CI-körning bevisar inte att en visuell Blender-shader fungerar. Ord som "exakt", "identisk", "en draw call" och "snabbare" kräver mätdata.
+
+---
+
+## 0A. ABSOLUT PRODUKTMANDAT – P0-ORBIT UTAN SNAPPING FÖRE ALL BILDFIDELITET
+
+**Beslut av projektägaren 2026-12-09. Överordnat alla tidigare formuleringar om bildkvalitet, shaderkostnad och funktionsordning. Inget mandat att sänka eller omtolka kravet utan ett nytt uttryckligt projektägarbeslut.**
+
+1. **HÖGSTA, ABSOLUTA FÖRSTA PRIORITETEN (P0-ORBIT):** Användaren ska kunna orbitera helt mjukt och kontinuerligt kring Simplify-impostorn **totalt utan snapping**. Förbjudet: synliga hopp mellan riktningar, diskret frame-/tile-/face-switching, kontur-/orienteringspopping eller annan abrupt tidsmässig diskontinuitet. Gäller under fri orbit i 3D-vyn och animerad/renderad kamera, fulla varv, varierande höjd, kameraavstånd samt långsam och snabb rörelse i deklarerade stödda lägen.
+2. **ANDRA PRIORITETEN (P1-BILDFIDELITET):** Först efter att P0-ORBIT lösts prioriteras stillbildens och ytornas kvalitet: texturåtergivning, geometridetaljer, ljus, skuggor, djup/ocklusion, PBR, reflektioner, normaler, alpha och övriga visuella egenskaper. Alla P1-förbättringar måste behålla P0-kontinuiteten.
+3. **VIKTIG DISTINKTION SOM INTE FÅR MISSTOLKAS:** **”Visuell kvalitet på en mjuk orbit” är INTE en del av den senare P1-prioriteten när det gäller mjukheten själv.** Kontinuiteten och total avsaknad av snapping är P0 oavsett om felet manifesteras i siluett, textur, vinkelval, materialsampling eller en särskild bildruta. Om ett visuellt fel orsakar ett abrupt hopp är det **P0**. Statiska fidelitetsfel utan snapping hör till **P1**.
+4. **BLOCKERANDE ACCEPTANS:** P0-ORBIT måste verifieras separat i **verklig Bforartists 3.5.1**: kontinuerlig 360°-rotation, delgradiga vinkelsteg över varje vygräns, variabel elevation och distans, långsamma/snabba rörelser, både viewport och renderad/animerad sekvens. Registrera jämförbara bilder/video och granska orientering, konturer och temporal kontinuitet bildruta för bildruta, inklusive gränsögonblick. Ingen observerbar snapping tolereras. En handfull stillvyer, endast genomsnittlig temporal residual, förbättrad IoU eller grön CI räcker **inte** som PASS.
+5. **STOPPREGEL OCH ARBETSORDNING:** Så länge P0-ORBIT inte verifierats är den **öppen, blockerande och viktigast att lösa**. Ändra inte dess status till godkänd via bättre texturer, ljus eller skuggor. P1-forskning kan stödja P0-lösningen men får inte ersätta den. Om helt mjuk orbit inte kan visas ska status vara **FAILED / NOT VERIFIED** och ingen release eller påstådd måluppfyllelse ske. Det finns inget underförstått undantag.
 
 ---
 
@@ -99,11 +111,12 @@ Säkra arbetsflöden omfattar markering, uppdatering, ångra/gör om där Blende
 
 | ID | Prioritet | Funktion / definition av färdigt | Verifiering |
 |---|---|---|---|
+| **F-000** | **P0 – högst av alla produktkrav** | **Fullständigt mjuk, kontinuerlig 360°-orbit utan snapping** i 3D-viewport och renderad/animerad kamera; inga diskreta vyskiften, tile-/face-popping, konturhopp eller andra tidsdiskontinuiteter oavsett långsam/snabb rotation, elevation och relevant kameraavstånd. **Kräver separat blockerande godkännande före P1-bildfidelitet.** | **T2-ORBIT** (riktig BFA 3.5.1, film/bildrutetest över alla vygränser och manuell verifiering) |
 | F-001 | P0 | Installera/aktivera/avregistrera add-on utan dubbelregistrering eller kvarvarande handlers | T1 |
 | F-002 | P0 | Analysera markering, evaluated mesh/modifiers, transform och bounds utan att ändra källmodell | T1, T3 |
 | F-003 | P0 | Minst sex separata obligatoriska ortografiska renderingar (+X/−X/+Y/−Y/+Z/−Z) i dokumenterad ordning, korrekt orientering; extra/adaptiva vyer tillåtna | T1, T2 |
 | F-004 | P0 | Fungerar för källmodell **utan original-UV**, från dess faktiska renderade utseende | T1, T2 |
-| F-005 | P0 | Single-Plane med kameraberoende *volumetrisk/perspektivkorrigerad* rekonstruktion och korrekta siluetter/ocklusion; inte bara kameravänt foto eller kubsidesillusion | T2 |
+| F-005 | P0 | Single-Plane med kameraberoende *volumetrisk/perspektivkorrigerad* rekonstruktion som möjliggör F-000 utan snapping; inte bara kameravänt foto eller kubsidesillusion. **Statisk detalj-/ocklusionsfidelitet vidareutvecklas efter F-000, som P1.** | T2-ORBIT, T2 |
 | F-006 | P0 | Välj/sortera relevanta virtuella plan och eliminera uppenbart felaktig bak-/framsidesprojektion | T0, T2 |
 | F-007 | P0 | UV-atlas för minst flera valda objekt; metadata/ID stöder packning, sampling och sparning | T0, T1 |
 | F-008 | P0 | Bevara original, material, visibilitet och scens renderkonfiguration; säkert restore efter fel | T1, T3 |
@@ -266,6 +279,12 @@ En exporterad mesh/glTF med vanliga material är **inte likvärdig** med överf�
 
 
 
+### 9.0 Separat blockerande acceptans – T2-ORBIT (F-000)
+
+**T2-ORBIT genomförs och rapporteras före P1-fidelitetsgaten.** Bygg kamerasekvenser med ett helt 360°-varv och flera elevationsbanor, i både fri användarviewport och renderad kamera. Prova långsamma delgradiga steg, gränsvinklar mellan alla samplingsvyer, olika zoom/avstånd och olika hastigheter. Analysera *förändringen mellan intilliggande bildrutor* och leta efter diskreta steg i visad vy, orientering, kontur, alpha och andra plötsliga visuella växlingar; jämför med kontinuerligt rörelseindata. Dokumentera sekvenser, testmiljö, observerade fel och manuell granskning. **Noll observerbar snapping är acceptanskravet.** Mätvärden kan stödja kontrollen, men ett tröskelvärde för genomsnittlig bildkvalitet får aldrig kompensera för ett synligt hopp.
+
+**Observera:** T2-ORBIT avser *rörelsens kontinuitet*, inte texturers skärpa, ljus, skuggor eller statisk ocklusionsfidelitet. Dessa ligger i P1, **så länge de inte orsakar snapping**; sådana diskontinuiteter är alltid P0. Varken fler vyer, interpolering eller förbättrad stillbild är ett fullgott substitut för den godkända orbitsekvensen.
+
 ### 9.1 Testnivåer
 - **T0 Python:** ren matematik, UV/atlas, sexsidig orientering, datakontrakt, migrering, minnesgränser, felparametrar.
 - **T1 Bforartists integration:** kör i **Bforartists 3.5.1**, installera, aktivera, generera, omgenerera, avbryt, restore, spara/öppna, avaktivera; kontrollera state före/efter.
@@ -367,7 +386,7 @@ Allt behöver **inte** byggas om på en gång. Nuvarande v0.1.0-prototyp i PR #1
 | Milstolpe | Leverabel | Grind till nästa |
 |---|---|---|
 | **M0 – Baslinje** | Reproducera PR #1 och validera grundläggande capture, atlas, pack och rollback i målapp | T1 PASS eller buggar dokumenterade och åtgärdade |
-| **M1 – Kärnshader** | Äkta single-plane perspektivprojektion, stabilt face-urval, testbar matematik | T0/T2 PASS för orientering/strålskärning |
+| **M1 – Kärnshader och absolut orbitkrav** | Äkta single-plane perspektivprojektion samt **F-000: helt mjuk orbit utan snapping**; testbar matematik | **T2-ORBIT PASS i riktig Bforartists 3.5.1**, plus T0/T2 för matematik och shader |
 | **M2 – Djup/PBR** | Fullt kanalpackad materialbakning, normal/roughness/metal/AO/emission, Depth Editor, multi-slice | T1/T2 PASS på golden fixtures |
 | **M3 – Geometrilägen** | Single/Tri/Six med lämpliga skuggor/reflektioner och dokumenterade avvikelser | T2 PASS per läge |
 | **M4 – Produktivitet** | Adaptive atlas, många objekt, ombakning, join och kamera-LOD | T1/T3/T4 PASS |
@@ -383,6 +402,7 @@ Varje milstolpe avslutas med redovisad commit, miljö, testmatris, kvarvarande f
 | Risk | Allvar | Motåtgärd |
 |---|---|---|
 | Shadern blir en vanlig billboard med övertygande demo men fel perspektiv | Kritisk | M1 fokuserar på faktiskt ray/plane-urval och orbiterande kamera |
+| Orbit visar diskreta vyskiften eller snapping trots bättre stillbildskvalitet | **Blockerande / P0** | **F-000/T2-ORBIT**: sammanhängande orbit, gränsvinkeltest, bildruta-för-bildruta samt visuell granskning före P1 |
 | Shadern fungerar i Blender 4 men inte Bforartists 3.5.1 | Kritisk | Versionslåst testmiljö/API-referens |
 | Falsk PBR genom bakad beauty-image och dubbelljus | Hög | Separata albedo/normal/roughness/metallic-pass |
 | Atlas bleeding, spegelvända UV, fel källa efter repack | Hög | Sex asymmetriska fixtures, schema-ID, paddingtester |
@@ -410,6 +430,7 @@ Varje milstolpe avslutas med redovisad commit, miljö, testmatris, kvarvarande f
 
 En första fullständig release får godkännas först om följande checkpunkter är uppfyllda:
 
+- [ ] **F-000/P0-ORBIT VERIFIERAD FÖRST: helt mjuk orbit TOTALT utan snapping.** T2-ORBIT har passerat på riktig Bforartists 3.5.1 med dokumenterad långsam/snabb 360°-orbitering, varierad elevation/distans, gränsvinkelgranskning och ingen synlig diskontinuitet. **Kan inte ersättas av P1-bildkvalitet.**
 - [ ] Installerar, aktiverar, avaktiverar och kör i **Bforartists 3.5.1**.
 - [ ] F-001–F-010 inklusive **äkta single-plane** är **VERIFIED** i riktig målapp.
 - [ ] PBR-pipeline, depth editor och multi-slice har accepterade visuella tester.
@@ -423,6 +444,6 @@ En första fullständig release får godkännas först om följande checkpunkter
 - [ ] Inga öppna kritiska fel, otestade säkerhetsrisker eller regressionsbrott.
 - [ ] Källkod, installations-ZIP, manual, testfixture, licens och ändringslogg motsvarar exakt release-commit.
 
-**Projektets ordning är: korrekthet och dataintegritet → Bforartists-kompatibilitet → bild-/djup-/materialfidelitet → robusthet och resurssäkerhet → ny funktionalitet → prestandaoptimering → export och användarupplevelse.** Referensens låga samplingskostnad begränsar aldrig val av korrektare metod. All optimering som försämrar kvalitet måste vara ett explicit, mätt och användarvalt kvalitetsläge.
+**Projektets bindande PRODUKTPRIORITET är: 1) P0: totalt mjuk orbit utan snapping → 2) P1: visuell kvalitet (texturer, ljus, skuggor, ocklusion, PBR m.m.) → 3) övrig funktionalitet, prestandaoptimering och export.** Dataintegritet, Bforartists-kompatibilitet, säkerhet och robusthet är parallella obligatoriska tekniska ramar, inte ett argument för att flytta snapping från P0 till P1. **Mjukhetens visuella och temporala stabilitet tillhör ALLTID P0.** Referensens låga samplingskostnad begränsar aldrig val av korrektare metod. All optimering som försämrar kvalitet måste vara ett explicit, mätt och användarvalt kvalitetsläge.
 
 **Sanning före färdigflagga:** Om målet ännu inte är uppnått är rätt status *ofärdig*, även om Python-tester och GitHub Actions är gröna.
