@@ -1,11 +1,12 @@
 """A/B real Bforartists EEVEE image comparison: both quad and static-envelope modes.
 
-Uses two genuine 128px EEVEE captures of Suzanne at azimuth 310/320 degrees
+Uses three genuine 128px EEVEE captures of Suzanne at azimuth 300/310/320 degrees
 and elevation 22.5 degrees. Four production shader variants are rendered
-at target 315 degrees, plus a 314.8/315/315.2-degree motion triplet for
-the static XYZ envelope; source mesh is HIDDEN during proxy renders.
-Other 322 atlas tiles contain repeated reference data, but have zero angular
-weight for the target direction. This keeps the test fast and geometrically
+at target 315 degrees, plus two three-frame motion probes centered on
+315 and the 310-degree CAPTURE BIN BOUNDARY. The source mesh is hidden
+during proxy renders. Motion retention rejects a frozen visual state.
+Other 321 atlas tiles contain repeated reference data, but have zero angular
+weight for either evaluated direction. This keeps the test fast and geometrically
 meaningful without re-baking 324 color frames on each CI commit.
 
 The test reports image fidelity. It is NOT a full 360-degree P0 acceptance.
@@ -73,7 +74,7 @@ distance=math.hypot(6.,2.4)
 span=2.*distance*math.tan(camera_data.angle_x*.5)
 resolution=128
 ELEV_INDEX=5  # 22.5 degrees
-CAPTURE_AZ=(31,32)  # 310 and 320 degrees; target 315
+CAPTURE_AZ=(30,31,32)  # 300/310/320; target 315, bin boundary 310
 
 def orientation(index):
     r,u,o=orbit_basis(rotation,index,ELEV_INDEX)
@@ -118,7 +119,9 @@ o=Vector((math.cos(e)*math.cos(a),math.cos(e)*math.sin(a),math.sin(e)))
 u=o.cross(r)
 aim(r,u,o)
 render(OUT/'original.png')
-for target_az,name in ((314.8,'prev'),(315.2,'next')):
+for target_az,name in (
+        (314.8,'prev'),(315.2,'next'),
+        (309.8,'bin_prev'),(310.0,'bin'),(310.2,'bin_next')):
     aim_degrees(target_az)
     render(OUT/('original_%s.png'%name))
 aim(r,u,o)
@@ -200,7 +203,10 @@ try:
         if mode=='ORBIT_XYZ_ENVELOPE':
             original_matrix=tuple(tuple(v for v in row)
                                   for row in proxy.matrix_world)
-            for target_az,tag in ((314.8,'prev'),(315.2,'next')):
+            for target_az,tag in (
+                    (314.8,'prev'),(315.2,'next'),
+                    (309.8,'bin_prev'),(310.0,'bin'),
+                    (310.2,'bin_next')):
                 aim_degrees(target_az)
                 _align(scene,camera.matrix_world.to_quaternion())
                 assert tuple(tuple(v for v in row)
@@ -233,13 +239,32 @@ try:
         reference_prev,original,proxy_prev,proxy_middle)
     speed_right=motion_retention(
         original,reference_next,proxy_middle,proxy_next)
+
+    original_bin_frames=[
+        to_bytes(pixels(OUT/('original_bin%s.png'%suffix)))
+        for suffix in ('_prev','','_next')]
+    proxy_bin_frames=[
+        to_bytes(pixels(OUT/('xyz_envelope_bin%s.png'%suffix)))
+        for suffix in ('_prev','','_next')]
+    original_bin_midpoint=midpoint_visible_rgba_mae(*original_bin_frames)
+    proxy_bin_midpoint=midpoint_visible_rgba_mae(*proxy_bin_frames)
+    bin_motion_left=motion_retention(
+        original_bin_frames[0],original_bin_frames[1],
+        proxy_bin_frames[0],proxy_bin_frames[1])
+    bin_motion_right=motion_retention(
+        original_bin_frames[1],original_bin_frames[2],
+        proxy_bin_frames[1],proxy_bin_frames[2])
+    bin_freeze_detected=any(
+        side['enough_reference_motion'] and
+        side['motion_ratio'] < .05
+        for side in (bin_motion_left, bin_motion_right))
     report={
         'test':'real EEVEE two captures with four production shader variants',
         'render_engine':'BLENDER_EEVEE',
         'capture_azimuths':[310,320],
         'target_azimuth':315,'target_elevation':22.5,
         'source_visible_during_proxy_render':False,
-        'other_322_captures':'reference values repeated; zero target weights',
+        'other_321_captures':'reference values repeated; zero target weights',
         'baseline':baseline,
         'xyz':xyz,
         'envelope':envelope,
@@ -262,6 +287,15 @@ try:
             'motion_ratio_is_not_a_p0_acceptance':True,
             'purpose':'short angular local continuity diagnostic; detect a frozen impostor',
         },
+        'capture_bin_transition_probe':{
+            'view_azimuths':[309.8,310.0,310.2],
+            'source_visible_midpoint':original_bin_midpoint,
+            'xyz_envelope_visible_midpoint':proxy_bin_midpoint,
+            'first_order_visible_motion_left':bin_motion_left,
+            'first_order_visible_motion_right':bin_motion_right,
+            'candidate_frozen_at_bin':bin_freeze_detected,
+            'purpose':'detect a P0 visual stall exactly at captured azimuth',
+        },
         'p0_360_orbit_verified':False,
     }
     (OUT/'metrics.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
@@ -273,6 +307,13 @@ try:
         assert math.isfinite(candidate['rgb_mae'])
         assert candidate['silhouette_iou']>=.97, (
             'Static envelope clipped Suzanne at matched camera', candidate)
+    assert not bin_freeze_detected, (
+        'XYZ envelope visibly froze at a genuine capture-view bin',
+        bin_motion_left,bin_motion_right)
+    assert proxy_bin_midpoint['visible_rgba_mae'] <= (
+        original_bin_midpoint['visible_rgba_mae']+.75), (
+        'Abrupt visible change at 310-degree capture bin',
+        original_bin_midpoint,proxy_bin_midpoint)
     assert xyz_motion['visible_rgba_mae'] <= (
         original_motion['visible_rgba_mae']+.5), (
         'Unexplained visible jump at two-view midpoint',
