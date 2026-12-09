@@ -75,7 +75,8 @@ assert len(proxy.data.polygons) == 1, 'Expected exactly one physical quad'
 assert not any(c.type == 'TRACK_TO' for c in proxy.constraints), (
     'ORBIT must not be constrained only to the scene camera')
 mat = proxy.active_material
-assert mat['simplify_projection_revision'] == 'POLE_ROLL_REPROJECT_1'
+assert mat['simplify_projection_revision'] == 'POLE_ROLL_REPROJECT_2'
+assert mat.blend_method == 'BLEND', 'Orbit must not have hard alpha clip'
 assert len([n for n in mat.node_tree.nodes if n.type == 'TEX_IMAGE']) == 4
 source.hide_render = True
 source.hide_set(True)
