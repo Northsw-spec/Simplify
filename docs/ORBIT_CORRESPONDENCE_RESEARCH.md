@@ -64,3 +64,30 @@ PBR or shadow. A full multi-view backend requires confidence blending,
 float-data atlas padding in all XYZ channels, careful image ownership,
 capture cost controls and dense P0 transition gates. P0 remains FAILED /
 NOT VERIFIED until continuous viewport and render orbits have been tested.
+
+
+## Opt-in 324-view XYZ shader integration — implementation status
+
+A new selectable `ORBIT_XYZ` research mode now connects the offline source-BVH
+3D first-hit capture, 32-bit EXR position atlas and actual 4-neighbor EEVEE
+shader. It uses three independent fixed-point inverse-warp iterations per
+neighbor, rotates the correction into the candidate camera basis, and blends
+its position-corrected **color** using continuous XYZ confidence. The existing
+ORBIT RGBA alpha/silhouette remains the fallback; a missing position map
+cannot cause the impostor to disappear. Exactly one physical quad is used.
+
+The XYZ BVH is created once for the 324-view bake; exact polar captures are
+reused. The experimental mode limits tile resolution to 128px to bound runtime
+and VRAM. Transparent position tile padding carries all R/G/B position
+coordinates but never adds alpha coverage; ordinary depth atlases preserve
+third-channel second-hit validity semantics. Original `ORBIT` remains
+unchanged and available for A/B comparison. These are engineering changes,
+**not evidence of improved 360-degree fidelity or absence of snapping**.
+
+New actual-engine smoke test: `scripts/smoke_orbit_xyz_bfa.py`, which uses
+a small synthetic atlas to exercise shader compilation, alpha continuity,
+EXR persistence, one-card alignment and source restoration, without an
+expensive additional 324-color-frame render. The synthetic fixture is not
+an image-fidelity acceptance. **P0 remains NOT VERIFIED;** full Suzanne
+comparison must be run independently and should reject the new shader if it
+makes image quality or temporal continuity worse.

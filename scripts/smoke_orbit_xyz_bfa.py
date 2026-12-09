@@ -75,7 +75,7 @@ try:
     assert material['simplify_position_map']
     assert material['simplify_xyz_iterations']==3
     assert sum(n.type=='TEX_IMAGE' for n in material.node_tree.nodes)==20
-    assert all(n.image in {color_image,position_image}
+    assert all(n.image in (color_image, position_image)
                for n in material.node_tree.nodes if n.type=='TEX_IMAGE')
     source.hide_render=True
     source.hide_set(True)
@@ -94,7 +94,7 @@ try:
             bpy.ops.render.render(write_still=True)
             test_img=bpy.data.images.load(scene.render.filepath,check_existing=False)
             try:
-                assert test_img.size[:]==(48,48)
+                assert tuple(test_img.size)==(48,48)
             finally:
                 bpy.data.images.remove(test_img)
     bpy.ops.object.select_all(action='DESELECT')

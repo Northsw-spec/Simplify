@@ -449,8 +449,9 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
         proxy['simplify_refine_steps'] = refine_steps if projection_method == 'DEPTH_MARCH' else 0
         proxy['simplify_multiview_steps'] = fusion_steps if projection_method == 'DEPTH_MARCH' else 0
         proxy['simplify_layer_window'] = bool(layer_window and projection_method == 'DEPTH_MARCH')
-        proxy['simplify_version'] = '0.3.15' if projection_method == 'ORBIT_XYZ' else (
-            '0.3.14' if projection_method == 'ORBIT' else '0.3.8') if projection_method in {'ORBIT', 'ORBIT_XYZ'} else (
+        proxy['simplify_version'] = (
+            '0.3.15' if projection_method == 'ORBIT_XYZ' else
+            '0.3.14' if projection_method == 'ORBIT' else
             '0.3.9' if projection_method == 'VIRTUAL3' else '0.3.8')
         if projection_method in {'ORBIT', 'ORBIT_XYZ'}:
             from .view_tracking import ensure_view_tracking
