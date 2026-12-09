@@ -392,15 +392,21 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
         anchor.hide_render = True
         anchor.hide_set(True)
 
-        if projection_method in {'ORBIT', 'ORBIT_XYZ'}:
+        is_orbit = projection_method in {
+            'ORBIT', 'ORBIT_XYZ', 'ORBIT_ENVELOPE', 'ORBIT_XYZ_ENVELOPE'}
+        is_envelope = projection_method in {
+            'ORBIT_ENVELOPE', 'ORBIT_XYZ_ENVELOPE'}
+        is_xyz = projection_method in {'ORBIT_XYZ', 'ORBIT_XYZ_ENVELOPE'}
+        if is_orbit:
             from .orbit import make_orbit_material
             distance = (camera.matrix_world.translation - center).length
             material = make_orbit_material(
                 image, center, rotation, source_index, source_count,
                 resolution, side, position_image=(
-                    depth_image if projection_method == 'ORBIT_XYZ' else None),
+                    depth_image if is_xyz else None),
                 camera_distance=distance,
-                capture_perspective=camera.data.type == 'PERSP')
+                capture_perspective=camera.data.type == 'PERSP',
+                static_envelope=is_envelope)
         elif projection_method == 'VIRTUAL3':
             from .virtual_planes_nodes import make_virtual_planes_material
             material = make_virtual_planes_material(
@@ -410,12 +416,30 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
                                                 source_index, source_count, resolution,
                                                 projection_method, depth_steps, refine_steps,
                                                 fusion_steps, layer_window)
-        mesh = bpy.data.meshes.new('Simplify_SinglePlane_' + source.name)
-        # Full side >= sqrt(3)*cuboid width so all corner rays may intersect.
-        mesh.from_pydata([(-1, -1, 0), (1, -1, 0),
-                          (1, 1, 0), (-1, 1, 0)], [], [(0, 1, 2, 3)])
+        mesh = bpy.data.meshes.new(
+            ('Simplify_StaticRayEnvelope_' if is_envelope else
+             'Simplify_SinglePlane_') + source.name)
+        if is_envelope:
+            from .capture import object_frame
+            # Enclose source geometry AND the virtual screen at bake scale.
+            # 12 triangles / 6 closed front surfaces, never crossing cards.
+            # All surfaces use EXACTLY the same view-ray projection; there
+            # is no cube-face sampling, view switch, or TRACK_TO constraint.
+            source_side = object_frame(source)[1]
+            envelope_side = max(source_side, side) * 1.10
+            a = envelope_side / (2.0 * side)
+            verts = [(-a,-a,-a),(a,-a,-a),(a,a,-a),(-a,a,-a),
+                     (-a,-a,a),(a,-a,a),(a,a,a),(-a,a,a)]
+            faces = [(3,2,1,0), (4,5,6,7),
+                     (0,1,5,4), (2,3,7,6),
+                     (3,0,4,7), (1,2,6,5)]
+            mesh.from_pydata(verts, [], faces)
+        else:
+            mesh.from_pydata([(-1, -1, 0), (1, -1, 0),
+                              (1, 1, 0), (-1, 1, 0)], [],
+                             [(0, 1, 2, 3)])
         mesh.materials.append(material)
-        if projection_method in {'ORBIT', 'ORBIT_XYZ'}:
+        if is_orbit and not is_envelope:
             uv_layer = mesh.uv_layers.new(name='Simplify Orbit Card')
             for polygon in mesh.polygons:
                 for loop_idx in polygon.loop_indices:
@@ -426,7 +450,11 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
         proxy = bpy.data.objects.new('Simplify_' + source.name, mesh)
         source_collection.objects.link(proxy)
         proxy.matrix_world = matrix @ uniform
-        if projection_method in {'ORBIT', 'ORBIT_XYZ'}:
+        if is_envelope:
+            # This envelope remains fixed in source space during free orbit.
+            # P0 orientation is intrinsic to the shader: no Python tick.
+            pass
+        elif is_orbit:
             # Scene-camera TRACK_TO conflicts with the user's free VIEW_3D
             # navigation and can expose a quad edge in viewport orbit.
             # Use explicit quaternion alignment from the active viewport,
@@ -441,19 +469,22 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
             track.up_axis = 'UP_Y'
         proxy['simplify_anchor'] = anchor.name
         proxy['simplify_source'] = source.name
-        proxy['simplify_kind'] = ('SINGLE_ORBIT_POC' if projection_method in {'ORBIT', 'ORBIT_XYZ'}
-                                  else ('SINGLE_VIRTUAL3_POC' if projection_method == 'VIRTUAL3'
-                                        else 'SINGLE_RAYBOX_POC'))
+        proxy['simplify_kind'] = (
+            'STATIC_ORBIT_ENVELOPE_POC' if is_envelope else
+            'SINGLE_ORBIT_POC' if is_orbit else
+            'SINGLE_VIRTUAL3_POC' if projection_method == 'VIRTUAL3'
+            else 'SINGLE_RAYBOX_POC')
         proxy['simplify_projection_method'] = projection_method
         proxy['simplify_depth_steps'] = depth_steps if projection_method == 'DEPTH_MARCH' else 0
         proxy['simplify_refine_steps'] = refine_steps if projection_method == 'DEPTH_MARCH' else 0
         proxy['simplify_multiview_steps'] = fusion_steps if projection_method == 'DEPTH_MARCH' else 0
         proxy['simplify_layer_window'] = bool(layer_window and projection_method == 'DEPTH_MARCH')
         proxy['simplify_version'] = (
+            '0.3.16' if is_envelope else
             '0.3.15' if projection_method == 'ORBIT_XYZ' else
             '0.3.14' if projection_method == 'ORBIT' else
             '0.3.9' if projection_method == 'VIRTUAL3' else '0.3.8')
-        if projection_method in {'ORBIT', 'ORBIT_XYZ'}:
+        if is_orbit and not is_envelope:
             from .view_tracking import ensure_view_tracking
             ensure_view_tracking()
         return proxy

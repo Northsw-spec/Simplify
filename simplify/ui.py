@@ -11,6 +11,8 @@ class SIMPLIFY_PG_settings(bpy.types.PropertyGroup):
         items=[('VIRTUAL3', 'Virtual 3-plane (research)', 'Three alpha-weighted six-view projections; fails visual orbit acceptance'),
                ('ORBIT', 'Orbit P0: one card (experimental)', 'One front-facing physical card, 324 directional captures including exact poles; 4-neighbor roll-aware reprojection; snapping NOT VERIFIED'),
                ('ORBIT_XYZ', 'Orbit XYZ (experimental)', 'Experimental 3D first-hit capture, 128px only; one billboard with continuous fallback; P0 NOT VERIFIED'),
+               ('ORBIT_ENVELOPE', 'Static ray envelope (P0 experiment)', 'Closed 6-face raster shell with continuous camera-ray projection; NEVER a plane edge, no viewport timer; geometry fidelity not verified'),
+               ('ORBIT_XYZ_ENVELOPE', 'Static ray envelope + XYZ (experimental)', 'Static 6-face shell + 324-view XYZ atlas, 128px tiles, no viewport tracking timer; not yet P0 verified'),
                ('TRIPLANAR', 'Legacy 3 crossed cards (rejected)', 'Rejected for main orbit requirement: visible card intersections and distortion'),
                ('SINGLE', 'Legacy ray/depth experiment', 'Expensive, incomplete ray-box / depth-march comparison')],
         default='SINGLE',
@@ -125,11 +127,16 @@ class SIMPLIFY_PT_main(bpy.types.Panel):
             layout.label(text='Virtual3: research, EEVEE NOT verified', icon='ERROR')
             layout.label(text='One sample, no alpha-hole fallback or true depth')
             layout.label(text='Scene camera tracking only; no viewport orbit')
-        elif settings.geometry_mode in {'ORBIT', 'ORBIT_XYZ'}:
+        elif settings.geometry_mode in {'ORBIT','ORBIT_XYZ',
+                                        'ORBIT_ENVELOPE','ORBIT_XYZ_ENVELOPE'}:
             layout.label(text='P0: SNAP-FREE ORBIT NOT VERIFIED', icon='ERROR')
             layout.label(text='1 front-facing card, not 3 crossed cards', icon='INFO')
             layout.label(text='Tracking: active viewport or scene camera', icon='INFO')
-            if settings.geometry_mode == 'ORBIT_XYZ':
+            if settings.geometry_mode in {'ORBIT_ENVELOPE','ORBIT_XYZ_ENVELOPE'}:
+                layout.label(text='Static envelope: 6 faces, NO TRACK_TO', icon='INFO')
+                layout.label(text='Per-pixel camera ray instead of timer', icon='INFO')
+                layout.label(text='P0: full-view orbit NOT VERIFIED', icon='ERROR')
+            if settings.geometry_mode in {'ORBIT_XYZ','ORBIT_XYZ_ENVELOPE'}:
                 layout.label(text='XYZ bake: 128px required, costly', icon='ERROR')
                 layout.label(text='P0: correspondence STILL UNVERIFIED', icon='ERROR')
             else:

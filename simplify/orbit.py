@@ -122,7 +122,7 @@ def capture_orbit_sources(context, sources, resolution, samples):
 def make_orbit_material(image, center, source_rotation,
                         source_index, source_count, resolution, capture_span,
                         position_image=None, camera_distance=None,
-                        capture_perspective=True):
+                        capture_perspective=True, static_envelope=False):
     """Interpolate four closest spherical capture tiles using ONE atlas.
 
     Adjacent captures are 10 degrees apart in azimuth and 22.5 in
@@ -147,7 +147,11 @@ def make_orbit_material(image, center, source_rotation,
         # alpha blend preserves continuously varying atlas coverage.
         # Sorting/shadow trade-offs are P1, to be measured separately.
         material.blend_method = 'BLEND'
-        material.use_backface_culling = False
+        # A closed static ray envelope must use only FRONT surfaces to avoid
+        # double-drawing translucent backfaces in EEVEE. This is NOT a
+        # crossed-card / cube-face atlas; all six faces use one continuous
+        # ray-to-virtual-billboard shader.
+        material.use_backface_culling = bool(static_envelope)
         nodes = material.node_tree.nodes
         links = material.node_tree.links
         nodes.clear()
@@ -207,9 +211,57 @@ def make_orbit_material(image, center, source_rotation,
         # image plane. The older shared UV ignored capture roll, especially
         # at pole transitions, producing stretched/rotating Suzanne features.
         geometry = nodes.new('ShaderNodeNewGeometry')
+        shader_position = geometry.outputs['Position']
+        if static_envelope:
+            # EEVEE-only ray-envelope: physical geometry can NEVER become
+            # edge-on since every viewing ray intersects a CLOSED shell.
+            # For each fragment P, the real view ray through P intersects a
+            # virtual plane through the source center with normal equal
+            # to the current VIEW's +Z (its backwards direction).
+            # Q = P - dot(P-center,n) / dot(Incoming,n) * Incoming
+            #
+            # Geometry.Incoming in EEVEE points from P TOWARD the viewer,
+            # even in orthographic mode. Camera->World vector transforms
+            # follow the viewport when it is freely orbited.
+            # Unlike a CPU-tracked quad, Q is computed per shading pixel
+            # for the current actual render view and requires NO timer.
+            view_back = nodes.new('ShaderNodeVectorTransform')
+            view_back.vector_type = 'VECTOR'
+            view_back.convert_from = 'CAMERA'
+            view_back.convert_to = 'WORLD'
+            view_back.inputs['Vector'].default_value = (0., 0., 1.)
+            envelope_rel = nodes.new('ShaderNodeVectorMath')
+            envelope_rel.operation = 'SUBTRACT'
+            links.new(geometry.outputs['Position'], envelope_rel.inputs[0])
+            envelope_rel.inputs[1].default_value = tuple(center)
+
+            def envelope_dot(lhs, rhs):
+                dot_node = nodes.new('ShaderNodeVectorMath')
+                dot_node.operation = 'DOT_PRODUCT'
+                links.new(lhs, dot_node.inputs[0])
+                links.new(rhs, dot_node.inputs[1])
+                return dot_node.outputs['Value']
+
+            numerator = f('MULTIPLY', -1.,
+                envelope_dot(envelope_rel.outputs['Vector'],
+                             view_back.outputs['Vector']))
+            denominator = envelope_dot(geometry.outputs['Incoming'],
+                                       view_back.outputs['Vector'])
+            travel = f('DIVIDE', numerator,
+                       f('MAXIMUM', .000001, denominator))
+            step = nodes.new('ShaderNodeVectorMath')
+            step.operation = 'SCALE'
+            links.new(geometry.outputs['Incoming'], step.inputs[0])
+            links.new(travel, step.inputs[3])
+            virtual_hit = nodes.new('ShaderNodeVectorMath')
+            virtual_hit.operation = 'ADD'
+            links.new(geometry.outputs['Position'], virtual_hit.inputs[0])
+            links.new(step.outputs['Vector'], virtual_hit.inputs[1])
+            shader_position = virtual_hit.outputs['Vector']
+
         relative = nodes.new('ShaderNodeVectorMath')
         relative.operation = 'SUBTRACT'
-        links.new(geometry.outputs['Position'], relative.inputs[0])
+        links.new(shader_position, relative.inputs[0])
         relative.inputs[1].default_value = tuple(center)
         in_source = nodes.new('ShaderNodeVectorRotate')
         in_source.rotation_type = 'EULER_XYZ'
@@ -553,7 +605,10 @@ def make_orbit_material(image, center, source_rotation,
         links.new(mixed.outputs[0], output.inputs['Surface'])
         material['simplify_mode'] = 'SINGLE_ORBIT_POC'
         material['simplify_projection_method'] = (
-            'ORBIT_XYZ' if position_image is not None else 'ORBIT')
+            ('ORBIT_XYZ_ENVELOPE' if position_image is not None
+             else 'ORBIT_ENVELOPE') if static_envelope
+            else ('ORBIT_XYZ' if position_image is not None else 'ORBIT'))
+        material['simplify_static_ray_envelope'] = bool(static_envelope)
         material['simplify_color_texture_nodes'] = (
             24 if position_image is not None else 4)
         material['simplify_position_map'] = position_image is not None
@@ -566,7 +621,9 @@ def make_orbit_material(image, center, source_rotation,
             XYZ_EDGE_FEATHER_PIXELS if position_image is not None else 0.0)
         material['simplify_orbit_views'] = VIEWS_PER_SOURCE
         material['simplify_projection_revision'] = (
-            'XYZ_RESIDUAL_CONFIDENCE_2' if position_image is not None
+            'XYZ_STATIC_RAY_ENVELOPE_1' if static_envelope and position_image is not None
+            else 'STATIC_RAY_ENVELOPE_1' if static_envelope
+            else 'XYZ_RESIDUAL_CONFIDENCE_2' if position_image is not None
             else 'POLE_CANONICAL_REPROJECT_3')
         material['simplify_pole_captures_per_pole'] = 1
         return material
