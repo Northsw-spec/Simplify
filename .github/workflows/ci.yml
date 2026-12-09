@@ -1,0 +1,33 @@
+name: Source validation
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - name: Syntax validation
+        run: python -m compileall -q simplify tests scripts
+      - name: Pure-Python layout tests
+        run: python -m unittest discover -s tests -v
+      - name: Build install ZIP
+        run: python scripts/package.py
+      - name: Validate archive
+        run: |
+          python - <<'PY'
+          from zipfile import ZipFile
+          with ZipFile('Simplify_Bforartists_3.5.1.zip') as archive:
+              assert 'simplify/__init__.py' in archive.namelist()
+              assert archive.testzip() is None
+          PY
+      - name: Upload install ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Simplify-Bforartists-3.5.1
+          path: Simplify_Bforartists_3.5.1.zip
