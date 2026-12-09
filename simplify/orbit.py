@@ -417,12 +417,68 @@ def make_orbit_material(image, center, source_rotation,
                     gv = f('ADD', gv, f('MULTIPLY',
                                       xyz_sample.outputs['Alpha'], update_v))
                     last_position = xyz_sample
+                # A position sample from BEFORE the last UV correction is
+                # not proof that the FINAL lookup refers to the same surface.
+                # Resample XYZ at final UV, and compare its forward-projected
+                # screen position with the requested fragment. A smoothly
+                # decaying confidence prevents unreliable correspondence
+                # from suddenly replacing the continuous fallback color.
+                final_xyz = sample_tile(position_image, gu, gv,
+                                        'XYZ final correspondence validation')
+                rel_final = nodes.new('ShaderNodeVectorMath')
+                rel_final.operation = 'SUBTRACT'
+                links.new(final_xyz.outputs['Color'], rel_final.inputs[0])
+                rel_final.inputs[1].default_value = (.5, .5, .5)
+                final_split = nodes.new('ShaderNodeSeparateXYZ')
+                links.new(rel_final.outputs[0], final_split.inputs['Vector'])
+                final_hit = tuple(final_split.outputs[a] for a in 'XYZ')
+                final_factor = 1.0
+                if capture_perspective:
+                    final_along = dot3(final_hit, (x, y, z))
+                    final_denom = f('MAXIMUM', .01,
+                        f('SUBTRACT', 1.,
+                            f('MULTIPLY', ratio, final_along)))
+                    final_factor = f('DIVIDE', 1., final_denom)
+                final_screen_u = f('ADD', .5, f('MULTIPLY',
+                    dot3(final_hit, viewer_right), final_factor))
+                final_screen_v = f('ADD', .5, f('MULTIPLY',
+                    dot3(final_hit, viewer_up), final_factor))
+                error_u = f('SUBTRACT', target_u, final_screen_u)
+                error_v = f('SUBTRACT', target_v, final_screen_v)
+                squared_error = f('ADD',
+                    f('MULTIPLY', error_u, error_u),
+                    f('MULTIPLY', error_v, error_v))
+                error = f('SQRT', squared_error)
+
+                def smooth_unit(v):
+                    clamped = f('MINIMUM', 1., f('MAXIMUM', 0., v))
+                    # smoothstep(t)=t*t*(3-2*t), continuous at both limits.
+                    return f('MULTIPLY', f('MULTIPLY', clamped, clamped),
+                        f('SUBTRACT', 3., f('MULTIPLY', 2., clamped)))
+
+                # At 4 source pixels of reprojection error, use zero XYZ
+                # confidence, rather than an unrelated or occluded sample.
+                residual_weight = smooth_unit(f('SUBTRACT', 1.,
+                    f('MULTIPLY', error, float(resolution)/4.)))
+                # The final inverse-warp result must remain INSIDE its tile,
+                # not just the initial UV. Fade over 2 source pixels so
+                # a boundary crossing cannot produce a hard color switch.
+                edge_weight = f('MULTIPLY',
+                    f('MULTIPLY',
+                        smooth_unit(f('MULTIPLY', gu, float(resolution)/2.)),
+                        smooth_unit(f('MULTIPLY', f('SUBTRACT', 1., gu),
+                                                float(resolution)/2.))),
+                    f('MULTIPLY',
+                        smooth_unit(f('MULTIPLY', gv, float(resolution)/2.)),
+                        smooth_unit(f('MULTIPLY', f('SUBTRACT', 1., gv),
+                                                float(resolution)/2.))))
                 corrected = sample_tile(image, gu, gv,
                                         'Position-corrected color')
                 corrected_alpha = f('MULTIPLY', weight,
                     f('MULTIPLY', valid,
-                        f('MULTIPLY', last_position.outputs['Alpha'],
-                                     corrected.outputs['Alpha'])))
+                        f('MULTIPLY', final_xyz.outputs['Alpha'],
+                            f('MULTIPLY', corrected.outputs['Alpha'],
+                                f('MULTIPLY', residual_weight, edge_weight)))))
                 corrected_alphas.append(corrected_alpha)
                 corrected_scale = nodes.new('ShaderNodeVectorMath')
                 corrected_scale.operation = 'SCALE'
@@ -498,13 +554,16 @@ def make_orbit_material(image, center, source_rotation,
         material['simplify_projection_method'] = (
             'ORBIT_XYZ' if position_image is not None else 'ORBIT')
         material['simplify_color_texture_nodes'] = (
-            20 if position_image is not None else 4)
+            24 if position_image is not None else 4)
         material['simplify_position_map'] = position_image is not None
         material['simplify_xyz_iterations'] = (
             3 if position_image is not None else 0)
+        material['simplify_xyz_residual_confidence'] = position_image is not None
+        material['simplify_xyz_error_fade_pixels'] = (
+            4.0 if position_image is not None else 0.0)
         material['simplify_orbit_views'] = VIEWS_PER_SOURCE
         material['simplify_projection_revision'] = (
-            'XYZ_BAKED_FALLBACK_1' if position_image is not None
+            'XYZ_RESIDUAL_CONFIDENCE_2' if position_image is not None
             else 'POLE_CANONICAL_REPROJECT_3')
         material['simplify_pole_captures_per_pole'] = 1
         return material
