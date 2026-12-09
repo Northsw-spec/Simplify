@@ -262,3 +262,21 @@ fixtures, but neither perfect silhouettes nor general quality is proven.
 61/61 local unit tests passed; the local Bforartists color/depth atlas,
 two-source Restore, packaged ZIP and save/reopen tests passed.
 See [docs/ATLAS_EDGE_PADDING.md](docs/ATLAS_EDGE_PADDING.md).
+
+
+## EEVEE thin-feature quality gate – experimental research
+
+An EEVEE regression fixture with thirteen very thin rods now tests whether
+impostors preserve small silhouettes. Experimental changes that looked
+better on the ellipsoid **failed** on these rods: changing depth-alpha
+occupancy from 0.50 to 0.70 or doubling capture resolution to 256 px both
+substantially reduced thin-silhouette IoU. Depth-mask dilation improved
+IoU but made RGB error worse. Consequently, **none of these shortcuts is
+adopted in the production shader**; the original depth-alpha threshold
+remains 0.50.
+
+A pure-Python RGB MAE / silhouette IoU / optional camera-sequence quality
+module and CLI allow strict side-by-side EEVEE verification without adding
+shader nodes, GPU texturing work or dependencies to the add-on. The golden
+PNG analysis CLI optionally uses Pillow; Bforartists itself has no new
+requirements. See [docs/THIN_FEATURE_QUALITY_GATE.md](docs/THIN_FEATURE_QUALITY_GATE.md).

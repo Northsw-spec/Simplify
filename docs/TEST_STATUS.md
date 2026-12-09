@@ -308,3 +308,25 @@ experimental and disabled by default until additional hard cases pass.
 These are **local source** results. The exact GitHub commit still requires
 its own CI and, for full fidelity claims, a separate Bforartists visual run.
 See docs/ATLAS_EDGE_PADDING.md for method, metrics and research.
+
+
+## EEVEE thin-geometry audit and regression tooling (2026-12-09)
+
+- **PASS 69/69** pure Python tests, including eight new strict golden-image
+  metric tests, no `bpy`, no Pillow for core metrics.
+- **PASS T1** local existing Bforartists 3.5.1 AppImage software EEVEE 128px
+  two-angle, thirteen-thin-rod fixture rendering (original and generated
+  single-plane proxy); the fixture was completed at 128 and 256px.
+- **PASS** standalone comparison CLI: `--strict` exits **2** on both thin
+  views for tested threshold 0.70 and exits **0** for the same threshold on
+  four smooth ellipsoid views. Both results are correctly classified.
+- **REJECTED** blanket depth occupancy threshold 0.12 and 0.70, automatic
+  256px capture for thin objects, and narrow-only depth mask dilation. Each
+  has demonstrated quality regression on at least one visual dimension.
+- **Known deficiency:** thin rods at 128px have IoU only 0.49953 diagonal
+  / 0.56989 front in the test. This is an unresolved visual-fidelity failure.
+- **No new shader nodes or runtime texture fetches** are introduced by this
+  test/diagnostic change; GPU time and VRAM remain not measured.
+
+Detailed results, fixtures and web references:
+[docs/THIN_FEATURE_QUALITY_GATE.md](THIN_FEATURE_QUALITY_GATE.md).
