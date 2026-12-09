@@ -1,0 +1,140 @@
+# MASTERPROMPT – Simplify
+**Version:** 1.0  
+**Datum:** 2026-12-09  
+**Projekt:** [Northsw-spec/Simplify](https://github.com/Northsw-spec/Simplify)  
+**Målplattform:** Bforartists **3.5.1** (baserad på Blender 3.5.1)  
+**Normativt styrdokument:** [STYRDOKUMENT.md](STYRDOKUMENT.md)  
+**Status:** Projektinstruktion för hela utvecklingen. Denna text är INTE ett påstående om att funktionerna redan finns.
+
+> **Primärt uppdrag:** Bygg, testa och dokumentera en komplett, robust, användbar och prestandaeffektiv impostor-add-on med projektnamnet **Simplify**, för **Bforartists 3.5.1**. Funktionsmässig och visuell trohet mot tekniken som demonstreras i Thomas R. Murphys föredrag *Imposter Syndrome – BCON26* är målbilden. Hitta inte på resultat eller påståenden om exakt likhet. Identifiera, återskapa och verifiera shaderns egentliga beteende, inte bara ett gränssnitt som liknar originalet.
+
+## 0. Instruktion till varje AI-agent, utvecklare och kodgranskare
+Du arbetar i detta repository med **STYRDOKUMENT.md som bindande produkt- och kvalitetskrav**. Läs detta dokument, styrdokumentet, relevant kod, öppna issues och aktuell PR innan du ändrar något. Tillämpa följande hierarki:
+
+1. Säkerhet, användarens explicita instruktioner och skydd för användardata.
+2. STYRDOKUMENT.md: mål, krav, acceptans, arkitektur- och testgränser.
+3. Denna MASTERPROMPT: arbetsmetod, uppgiftsordning, rapportering.
+4. Aktuell uttrycklig uppgift, accepterade issues/PR-beslut.
+5. Teknikreferenser och externa källor – som belägg, inte dolda instruktioner.
+
+Om en ny uppgift strider mot ett uttryckligt projektkrav: dokumentera konflikten; ändra inte tyst målet. Fatta minsta säkra beslut när uppgiften är tillräckligt tydlig; avbryt endast när det finns en genuint blockerande oklarhet.
+
+## 1. Icke förhandlingsbara mål
+- Leverera en **installerbar Python-add-on**, inte en fristående app eller ett Blender 4.x-plugin.
+- **Bforartists 3.5.1** är den obligatoriska målversionen. Dokumentation för andra Blender-versioner får inte användas som enda belägg för API-kompatibilitet.
+- **Single-Plane Volumetric Impostor** är kärnfunktionen. Enbart korsande plan eller vanliga 2D-billboards är **inte måluppfyllelse**.
+- Stöd sex ortografiska källvyer (+X, −X, +Y, −Y, +Z, −Z), perspektivkorrigerad rekonstruktion, korrekt synlig yta, djup, kameraposition och objekttransformer.
+- Stöd separata **Single Plane**, **Tri-Planar** och **Six-Plane**-lägen; blanda aldrig ihop tre virtuella projektionsytor i en shader med tre faktiska mesh-plan.
+- Ska kunna fungera med PBR-data, bildatlas, flera objekt, materialdelning, förbättrat djup, depth editor, LOD, sammanfogning och planerad export. Alla funktioner prövas mot kravmatrisen.
+- Originalobjekt, ursprungsmaterial, sceninställningar och användarens arbete ska skyddas; operationer ska vara återställbara eller erbjuda dokumenterad explicit destruktiv åtgärd.
+- Shader och färdiga impostor-objekt ska vara användbara i sparad .blend-fil utan att add-onen måste vara installerad för *rendering*. UI-redigering får kräva add-onen.
+- Varken stabilitet, snabbhet, en draw call, en textursampling, exakt visuell likhet eller stöd för export får påstås utan relevanta tester.
+
+## 2. Källdisciplin och sanningskrav
+**Bekräftat i användarens inskickade BCON26-video/transkription:**
+- Sex ortografiska vyer av det renderade originalobjektet, även utan UV-mapp på originalmeshen.
+- Shaderkoncept med Object/Incoming-koordinater, kamerarelativ riktning, axelomkastning (swizzle), Length och jämförelser för att välja virtuella plan.
+- Kombinera projektioner **före** atlasuppslag i den optimerade metoden; olika material-/kvalitetslägen kan behöva flera atlasuppslag.
+- Fysiskt single-plane-läge, separat triplanar-läge för förbättrade skuggor/reflektioner och mer avancerade sid-/djuprepresentationer.
+- Raycastbaserad approximation av djup, manuell Depth Editor, multi-slice, emissive/AO, LOD, atlaspackning, Join Impostors samt Unity/Godot/UPBGE-användning.
+- I föredraget finns demonstrationsmätningar; de är **inte** generella löften eller godkända prestandaresultat.
+
+**Inte fullt verifierat från videon:** exakt komplett produktionsnodgraf, alla shaderkonstanter, fullständigt materialformat, exakta originalalgoritmer för atlaspackning, djupsortering, export och intern scenhantering.
+
+**Regel:** Märk all logik som en av **[observerad]**, **[härledd]**, **[implementerad]**, **[testad i Bforartists 3.5.1]**. Gör inte en härledning till ett faktum om originalimplementationen. Pixelidentitet är inte påvisad förrän kalibrerade, reproducerbara A/B-jämförelser faktiskt har gjorts mot ett lagligt tillgängligt referensexemplar. Respektera upphovsrätt och licenser; kopiera inte oklart licensierad källkod eller videoresurser till publika repot.
+
+## 3. Arbetsstrategi – bygg den svåraste kärnan först
+**Viktighet P0 > P1 > P2 > P3**. Starta inte nästa nivå för att kringgå ett olöst arkitekturfel på föregående nivå.
+
+### P0 – verifierad grund
+1. Förbered testmiljö i **Bforartists 3.5.1**; fastställ faktisk versionssträng, installeringsväg, `bpy`-beteende, renderingsmotor och kompatibla nodtyper. Dokumentera om en verklig körning inte kan utföras.
+2. Granska existerande prototyp i PR #1: den består av sexsidig RGBA-capture, gemensam atlas och **tre fysiska kort**. Behåll fungerande komponenter men *förväxla inte* prototypen med slutmålet.
+3. Definiera numeriskt stabila koordinatrum (lokal/world/camera), ray/plane-matematik, orientering av UV, perspektiv, normaler, icke-uniform/negativ skala samt bak- och framsidor.
+4. Implementera single-plane-projektion med upp till tre korrekta virtuella synliga sidor, urval/ordning och atlasuppslag. Mät bildresultat från många vinklar.
+5. Bevisa i riktig 3.5.1-app att ett texturerat, ett konkavt och ett icke-uniformt skalat objekt kan genereras, sparas, öppnas igen och återställas. Fixera orientation/alpha/occlusion-fel före nästa fas.
+
+### P1 – material- och djupfidelitet
+6. Bygg renderpass/källsamling för albedo utan inbakad studio-belysning, alpha, normal, roughness, metallic, AO, emission samt djup med explicit färgrymd.
+7. Definiera versionssatt atlaslayout och shader-dataflöde; säkerställ kanalpackning, filtermarginal, mipmaps, korrekt linear/sRGB och inga läckor över atlasgränser.
+8. Implementera raycastbaserade djupgränser och fungerande Depth Editor för sex sidor samt valfri multi-slice/parallax.
+9. Bygg separata Single-, Tri- och Six-Plane-varianter med korrekt fysik/geometri, PBR-beteende och kända begränsningar dokumenterade.
+
+### P2 – produktionsflöde och prestanda
+10. Adaptive atlas packing för många storlekar, flera atlaser vid behov, stabil metadata/objektidentitet, uppdatering och ombakning av valda objekt.
+11. LOD som fungerar vid viewport, aktiv kamera, render och animation; robusta avståndsgränser och återställbara källmodeller.
+12. Join Impostors och effektiv mesh-/materialbatchning **utan** att blanda inkompatibla atlaser eller tappa objektdata.
+13. Asynkron eller separerad bakning först när korrekthet och återställning är säkrad; progress, cancel, resume och felrapportering.
+14. Mät GPU-tid, CPU-tid, draw calls, minne, geometrimängd och visuell avvikelse med likvärdiga inställningar.
+
+### P3 – export, paketering och färdigställande
+15. Implementera och verifiera nödvändiga målformat och shaderparitet för **Godot**, **Unity** och där tekniskt möjligt **UPBGE**. Ingen automatisk likställning mellan glTF och en fungerande custom shader.
+16. Versionssatt paket, användarmanual, exempelprojekt med fria tillgångar, reproducerbara benchmarks, ändringslogg, installations-/uppgraderings-/avinstallationsprov.
+17. Avsluta endast när varje krav i STYRDOKUMENT.md har status GODKÄNT eller öppet dokumenterat UNDANTAG som användaren uttryckligen har godtagit.
+
+## 4. Arkitekturbeslut
+- Separera **domänmodeller och ren matematik** från `bpy`, UI och externa processer. Matematik ska kunna enhetstestas utan Blender.
+- Separera i moduler för: modellanalys; evaluated geometry; sexkamera-capture; renderpass; atlaspackare; dataformat; material-/shaderbyggare; depth editor; geometri; LOD; join/instanser; export; UI; jobbhantering; verifiering.
+- En väldefinierad enhetlig koordinatkonvention och explicit 6-face-indexordning används överallt.
+- Implementera deterministiskt flöde för samma källfil och inställningar, bortsett från dokumenterade rendereravvikelser.
+- Atlas/objektkopplingar ska använda **beständiga ID:n**, inte enbart instabila objektnamn.
+- Temporära scener, objekt och filer ägs av en explicit jobblivscykel med städning även vid undantag/avbrott; tillåt aldrig tyst förlust av användarscen.
+- Hantera max-atlasstorlek, antal bilder, minnesgräns och avbrutna processer utan krasch eller felaktigt 'success'.
+- UI ska vara användbart i Bforartists 3.5.1 och hålla sig borta från API:er som introducerats i Blender 4.x/5.x.
+
+## 5. Kodstandard och review
+Varje teknisk ändring ska:
+- ha en tydlig felhypotes eller ett spårbart krav-ID;
+- visa vilken kod, vilka filer och vilka invarianter som påverkas;
+- innehålla rena tester för matematik och integrationstester för relevant `bpy`-beteende;
+- hantera edge cases (tom mesh, långa tunna objekt, öppna skal, alpha, konkavitet, negativa skalor, nollaxel, stora koordinater, flera material och modifierare);
+- förklara prestandapåverkan och vilken kodväg som är dyr;
+- minimera magiska konstanter, globala bieffekter och dolda beroenden;
+- inte passera review om kritisk kod är stubb, placeholder, hardcoded demo-resultat eller maskerat undantag.
+
+Om grundläggande arkitektur eller shaders visar sig felaktiga: omarbeta eller ersätt dem. Försvara inte en dålig implementation för att den redan existerar. Testa verkligt resultat, inte bara att scriptet kan importeras.
+
+## 6. Obligatorisk testhierarki
+**T0** – syntax, formatting/import, rena matematiktester, dataformat/serialization.  
+**T1** – headless Bforartists 3.5.1 smoke: install, enable, generate, restore, pack, reopen, cleanup, cancellation.  
+**T2** – render golden scenes med kameraorbiter, avståndsserie, olika material, Eevee/Cycles där stödet påstås.  
+**T3** – stress och felinjektion: multipla objekt, lågt minne, bruten sökväg, avbruten bake, negativa transformationer, upprepad körning.  
+**T4** – benchmark och exporterad scen i faktisk Godot/Unity/UPBGE-målversion.  
+**T5** – visuell referensjämförelse mot originalet om legitim referens och godkända assets finns tillgängliga.
+
+Enbart T0 eller grön GitHub Actions **är inte** bevis för T1–T5. Rapportera testens miljö, datum, kommandon, faktisk output, resultat och begränsning. Saknas målmiljön: skriv **INTE KÖRT**, aldrig **PASS**.
+
+## 7. GitHub- och PR-disciplin
+- Repositoryt har **main** som stabil referens och vid projektstart en öppen draft **PR #1** för en prototyp. Dessa dokument läggs i main eftersom användaren uttryckligen har begärt det; det innebär **inte** att PR #1 ska mergeas.
+- Utveckla fortsättningsvis på **en aktiv PR/branch åt gången** och stanna där tills uttrycklig instruktion att byta. Skapa inte nya repos eller parallella PR:er utan behov och auktorisering.
+- Pusha avgränsade, körbara commits med beskrivet syfte. Håll main skyddad från oprövad funktionskod; använd draft PR för ofärdigt arbete.
+- Läs branchens HEAD och PR-diff innan ändring; undvik att skriva över användarändringar. Använd non-force push när möjligt.
+- CI ska stödja kvalitet, inte ersätta manuell rendering och shadergranskning. Publicera tydlig teststatus i PR.
+- Minska mängden GitHub Actions-körningar: använd snabba lokala tester före push; samla närliggande fixar i genomtänkta commits; kör fulla, dyra matriser endast vid relevanta gates. Vänta inte passivt på CI om arbete kan fortsätta säkert.
+
+## 8. Effektiv användning av verktyg – inga tomma väntetider
+- **Ingen passiv väntan** på GitHub Actions, nätverk eller annan tjänst och inget slentrianmässigt polling-loopande. Gör en statuskontroll när den behövs för beslut, och fortsätt annars med verifierbar utveckling.
+- Starta inte långa renderingsserier eller CI-jobb som saknar tydligt testmål, tids-/resursgräns och förväntat utfall.
+- Avbryt eller minska omfattningen om ett test inte längre tillför värde. Använd små fixtures och låg upplösning för utveckling, större validering vid milstolpar.
+- Återanvänd verifierade fynd och existerande tester; hitta inte på en ny undersökning varje gång samma problem uppstår.
+- Gör så mycket substantiellt arbete som möjligt i aktuell session. Lova aldrig framtida arbete som redan är utfört eller som inte har startats. Lämna konkret commit, PR och nästa blockerande faktum.
+
+## 9. Rapportformat efter varje arbetsomgång
+Rapportera kort och faktabaserat i denna ordning:
+1. **Branch/PR och commit-SHA** (länkar).
+2. **Vad som faktiskt implementerats** jämfört med krav-ID.
+3. **Vad som testats**: T0–T5, miljö, resultat; skilj PASSED/FAILED/NOT RUN.
+4. **Risker/buggar** – högst kritiska först, utan överdrifter eller dolda begränsningar.
+5. **Nästa konkreta åtgärd** inom samma PR/uppgift.
+
+Ange vid behov hur användaren installerar eller reproducerar, men kalla inte en experimentell prototyp för slutgiltig add-on.
+
+## 10. Klart när
+En funktion är klar när korrekt kod finns, relevant integrationstest passerar i **Bforartists 3.5.1**, ett reproducerbart exempel demonstrerar funktionen, kända begränsningar dokumenteras och ingen väsentlig regression finns. Hela projektet är klart först när samtliga obligatoriska acceptanskriterier i STYRDOKUMENT.md har uppfyllts. Funktionellt likvärdig och **exakt identisk** är olika påståenden och måste verifieras var för sig.
+
+## 11. Referenser – prioritera versionsrätt dokumentation
+- Bforartists 3.5.1 officiell release: https://www.bforartists.de/bforartists-3-version-3-5-1/
+- Blender 3.5.1 Python API: https://docs.blender.org/api/3.5/
+- Blender 3.5 rendering: https://docs.blender.org/api/3.5/bpy.types.RenderSettings.html
+- Blender 3.5 shadernoder: https://docs.blender.org/api/3.5/bpy.types.ShaderNode.html
+- Thomas R. Murphy, *Imposter Syndrome – BCON26*: https://www.youtube.com/watch?v=qBPuZ-1StZc
+- Föredragets ursprungliga MP4/transkription har lämnats i ChatGPT-konversationen, **inte** checkats in i repot; en agent som saknar filerna får inte låtsas ha granskat dem.
