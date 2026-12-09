@@ -300,3 +300,25 @@ https://docs.blender.org/manual/en/3.6/render/eevee/materials/settings.html
 Even with front-face culling, the static shell's interaction with
 other scene geometry needs separate tests before shipping. This is
 not an excuse to mark P0 motion as complete.
+
+## P0 corrections: orthographic selection and zoom-through-shell — 2026-12-09
+
+### Incorrect orthographic atlas selection
+
+Previously the shader chose a source capture according to camera world **position minus source center** regardless of projection. An ORTHO view must instead be selected by camera **orientation**, because all view rays are parallel. With a fixed orthographic camera position and -10/0/+10 degree yaw, the previous EEVEE shader returned red channel [0.502,0.502,0.502] and showed the wrong source direction.
+
+Commit https://github.com/Northsw-spec/Simplify/commit/c0cd2c702c6267943647568ca13201a29dab7087 makes ORTHO use a CAMERA-to-WORLD Vector Transform of the camera-backwards axis, while PERSP retains the center-to-camera direction. The static ray envelope reuses the actual orientation vector.
+
+Real Bforartists AppImage after the fix: red [0.561,0.502,0.439], alpha 1.0 at all three poses. The official Bforartists 3.5.1 EEVEE run https://github.com/Northsw-spec/Simplify/actions/runs/48418732542 PASSED, including the new three-pose orthographic test.
+
+### Impostor disappeared when zooming inside the shell
+
+The static 6-face raster shell previously used hardware backface culling, causing the impostor to disappear when the camera crossed inside it: alpha jumped from 1.0 to 0.0. Disabling backface culling alone was also incorrect: both intersected shell faces were composited, making a 50%-opaque atlas 75% opaque from outside.
+
+Commit https://github.com/Northsw-spec/Simplify/commit/537939704425973e7cca04577a5ae9ab4c5aa382 computes the source-aligned shell half-extent once and uses a shader-side Backfacing plus camera-inside/near predicate to select exactly ONE face (front outside, rear inside). It disables the hardware culling while preserving one-layer alpha. A 0.25 world-unit experimental margin selects the rear face before the front face is hidden by the view near-clipping plane.
+
+In the actual uploaded AppImage, a 50%-opaque texture gave center alpha 0.50196 at all nine tested distances: 8, 4, 3.001, 2.999, 2.751, 2.749, 2, 1, and 0.5 Blender units. This includes the edge of a shell of half-extent 2.75 and the camera-front/backface switch boundary at 3.0. The virtual projection stayed fixed, with no object rotation.
+
+New regression: scripts/smoke_orbit_shell_zoom_bfa.py. This tests that zooming does not cause a blank image or double alpha, and that the shell remains static. The older envelope smoke test was updated for the material revision.
+
+**Limitations:** These demonstrations used synthetic atlas colors, not complete Suzanne close-up image fidelity. Hard face selection and the 0.25 margin are not proven for arbitrary viewport near-clipping ranges or transparent objects overlapping the impostor. Full P0 no-snapping 360-degree free-view orbit remains NOT VERIFIED; P1 geometry/material accuracy remains secondary. Continue in Draft PR #1, EEVEE first and Cycles later.
