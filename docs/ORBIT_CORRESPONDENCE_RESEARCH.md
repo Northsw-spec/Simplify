@@ -396,3 +396,27 @@ distance-dependent near-field fallback requires dense genuine-source
 image QA, non-collinear viewer/object cases, multiple-layers and
 varying clip planes. It is not proof of P0 completely snapping-free
 orbit in every viewport configuration. DO NOT MERGE PR #1.
+
+## C1 angular interpolation — measured EEVEE comparison, 2026-12-09
+
+Online background: Shaderbits Octahedral Impostors (https://shaderbits.com/blog/octahedral-impostors/) and Amplify Impostors manual (https://wiki.amplify.pt/index.php?title=Unity_Products:Amplify_Impostors/Manual) both explain why blending neighboring views avoids binary popping but can introduce ghosting. NVIDIA True Impostors (https://developer.nvidia.com/gpugems/gpugems3/part-iv-image-effects/chapter-21-true-impostors) explains why one depth layer cannot reconstruct all occluded surfaces.
+
+Static ORBIT_ENVELOPE and ORBIT_XYZ_ENVELOPE now ease BOTH azimuth and elevation weights with cubic smoothstep: t²(3−2t). This preserves the same values at every tile boundary/midpoint, but sets the interpolation weight derivative to zero at each capture boundary; canonically oriented polar captures no longer have a linear-in-angle contribution from the adjacent ring right at the pole. Original ORBIT and ORBIT_XYZ quads remain on linear weights for controlled A/B.
+
+Real user-supplied Bforartists AppImage, 64px EEVEE output, 4 samples, 16px asymmetric synthetic atlas, same static shell and material except changing LINEAR vs C1 weights, measured alpha-premultiplied visible RGBA 3-frame second difference:
+
+| Angular transition | Linear | C1 eased | Reduction |
+|---|---:|---:|---:|
+| Azimuth seam 359.8/0/0.2 | 0.11245 | 0.06834 | 39.2% |
+| Azimuth boundary 9.8/10/10.2 | 0.09923 | 0.05088 | 48.7% |
+| Elevation boundary 22.3/22.5/22.7 | 0.09359 | 0.02563 | 72.6% |
+| North pole nearby frames | 0.12473 | 0.02578 | 79.3% |
+| South pole nearby frames | 0.11676 | 0.02158 | 81.5% |
+
+The updated material uses a stationary 6-face raster shell; no timer, view tracking or crossed physical cards. Local test scripts were run with the two versions of the same packaged shader and same input fixture. A reproducible manual BFA probe is scripts/qa_orbit_c1_transition_bfa.py; six pure-Python angular weight tests also verify C1 and periodicity.
+
+**Limitations:** Synthetic textures measure temporal shader behavior, NOT Suzanne shape, color, disocclusion or full sphere P0. A blurrier or smoother-looking impostor can score artificially well. These values do not prove zero snapping in arbitrary viewport movement. The previous 32px real-Suzanne full-ring scan still failed appearance limits (worst IoU ~0.929); the newly configurable manual script can scan all 36 boundaries at 128px, but higher resolution and multilayer occlusion remain unverified.
+
+To request the full dense single-elevation manual QA scan, set environment variables SIMPLIFY_RING_DENSE=1, SIMPLIFY_RING_CAPTURE_RES=128, SIMPLIFY_RING_OUTPUT_RES=128, SIMPLIFY_RING_RENDER_SAMPLES=8, and SIMPLIFY_RING_ELEVATION_INDEX=5 before running scripts/qa_orbit_ring_suzanne_bfa.py in the real Bforartists app. This launches 36 genuine capture renders plus 108 source and 108 proxy reference renders, so it must NOT run automatically on every CI commit. For different elevations choose ring index 1..7; the exact poles require separate testing.
+
+**Status:** P0 full 360°, varying distance, close-view occlusion, and free VIEW_3D remain BLOCKED. Keep PR #1 Draft. EEVEE first, Cycles second.
