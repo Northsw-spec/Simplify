@@ -39,7 +39,8 @@ def _voperation(nodes, links, operation, a, b=None):
 
 
 def make_volumetric_material(image, depth_image, anchor, source_rotation, source_index,
-                             source_count, resolution, projection_method, depth_steps, refine_steps=0, fusion_steps=0):
+                             source_count, resolution, projection_method, depth_steps, refine_steps=0, fusion_steps=0,
+                             layer_window=False):
     """Produce six-face virtual box intersection and single color/alpha lookup.
 
     P := source-frame fragment position (Object from anchor); incoming :=
@@ -275,6 +276,13 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
                 # blending unrelated ray distances into a false surface.
                 occupied=f('GREATER_THAN',sampler.outputs['Alpha'],.5)
                 candidate=f('MULTIPLY',occupied,f('MULTIPLY',reached,inside))
+                if layer_window:
+                    # Bound first-hit occupancy by secondary RGBA32 EXR G/B.
+                    second_absent=f('LESS_THAN',rgb.outputs['B'],.5)
+                    before_exit=f('LESS_THAN',current,
+                                  f('ADD',rgb.outputs['G'],.007))
+                    interval=f('MAXIMUM',second_absent,before_exit)
+                    candidate=f('MULTIPLY',candidate,interval)
                 take=f('MULTIPLY',f('SUBTRACT',1.0,seen),candidate)
                 first_t=mul_add(take,t,first_t)
                 seen=f('ADD',seen,take)
@@ -302,6 +310,12 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
                         f('MULTIPLY',f('GREATER_THAN',vm,0),f('LESS_THAN',vm,1)))
                     occupied=f('GREATER_THAN',sampler.outputs['Alpha'],.5)
                     hit_mid=f('MULTIPLY',occupied,f('MULTIPLY',reached,inside))
+                    if layer_window:
+                        second_absent=f('LESS_THAN',rgb.outputs['B'],.5)
+                        before_exit=f('LESS_THAN',current,
+                                      f('ADD',rgb.outputs['G'],.007))
+                        interval=f('MAXIMUM',second_absent,before_exit)
+                        hit_mid=f('MULTIPLY',hit_mid,interval)
                     miss_mid=f('SUBTRACT',1.0,hit_mid)
                     new_high=f('ADD',f('MULTIPLY',hit_mid,mid_t),
                                      f('MULTIPLY',miss_mid,high_t))
@@ -346,6 +360,7 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
         material['simplify_affine_depth'] = projection_method == 'DEPTH_MARCH'
         material['simplify_shared_math_expressions'] = math_graph.cache_hits
         material['simplify_multiview_steps'] = fusion_steps if projection_method == 'DEPTH_MARCH' else 0
+        material['simplify_layer_window'] = bool(layer_window and projection_method == 'DEPTH_MARCH')
         material['simplify_mode'] = 'SINGLE_RAYBOX_POC'
         material['simplify_projection_method'] = projection_method
         material['simplify_depth_steps'] = depth_steps if projection_method == 'DEPTH_MARCH' else 0
@@ -357,7 +372,8 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
 
 
 def make_volumetric_proxy(source, frame, image, depth_image, source_index, source_count,
-                          resolution, camera, projection_method, depth_steps, refine_steps=0, fusion_steps=0):
+                          resolution, camera, projection_method, depth_steps, refine_steps=0, fusion_steps=0,
+                          layer_window=False):
     """Return a camera-facing single quad with independent capture-frame empty."""
     center, side, rotation = frame
     matrix = Matrix.Translation(center) @ rotation.to_matrix().to_4x4()
@@ -378,7 +394,8 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
 
         material = make_volumetric_material(image, depth_image, anchor, rotation,
                                             source_index, source_count, resolution,
-                                            projection_method, depth_steps, refine_steps, fusion_steps)
+                                            projection_method, depth_steps, refine_steps, fusion_steps,
+                                            layer_window)
         mesh = bpy.data.meshes.new('Simplify_SinglePlane_' + source.name)
         # Full side >= sqrt(3)*cuboid width so all corner rays may intersect.
         mesh.from_pydata([(-1, -1, 0), (1, -1, 0),
@@ -399,7 +416,8 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
         proxy['simplify_depth_steps'] = depth_steps if projection_method == 'DEPTH_MARCH' else 0
         proxy['simplify_refine_steps'] = refine_steps if projection_method == 'DEPTH_MARCH' else 0
         proxy['simplify_multiview_steps'] = fusion_steps if projection_method == 'DEPTH_MARCH' else 0
-        proxy['simplify_version'] = '0.3.6'
+        proxy['simplify_layer_window'] = bool(layer_window and projection_method == 'DEPTH_MARCH')
+        proxy['simplify_version'] = '0.3.8'
         return proxy
     except Exception:
         if proxy is not None:

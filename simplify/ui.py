@@ -53,6 +53,11 @@ class SIMPLIFY_PG_settings(bpy.types.PropertyGroup):
         description='Store second BVH surface depth in EXR G/B; currently data-only, no visible improvement',
         default=False,
     )
+    use_layered_visibility: BoolProperty(
+        name='Experimental Depth Interval Guard',
+        description="Use second surface G/B to reject ray hits behind the view's second surface; experimental",
+        default=False,
+    )
     depth_steps: IntProperty(
         name='Custom Depth Steps',
         description='4-128 march intervals; larger values use more shader resources',
@@ -85,7 +90,10 @@ class SIMPLIFY_PT_main(bpy.types.Panel):
             column.prop(settings, 'depth_refine_steps')
             column.prop(settings, 'multiview_steps')
             column.prop(settings, 'capture_secondary_depth')
-            if settings.capture_secondary_depth:
+            column.prop(settings, 'use_layered_visibility')
+            if settings.use_layered_visibility:
+                column.label(text='Experimental: uses two-depth interval', icon='ERROR')
+            elif settings.capture_secondary_depth:
                 column.label(text='Second depth: stored only, not yet rendered', icon='INFO')
             column.label(text='%d texture nodes for DEPTH_MARCH' %
                          estimated_total_texture_nodes(steps, settings.depth_refine_steps, settings.multiview_steps))

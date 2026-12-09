@@ -139,7 +139,8 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
                                             settings.render_samples)
             image = make_atlas(tiles, resolution)
             if single:
-                depth_layer_count = 2 if settings.capture_secondary_depth else 1
+                depth_layer_count = 2 if (settings.capture_secondary_depth or
+                                          settings.use_layered_visibility) else 1
                 depth_tiles = capture_depths(sources, frames, resolution,
                                              layers=depth_layer_count)
                 projection_methods = [
@@ -156,7 +157,8 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
                                                   index, len(sources), resolution,
                                                   context.scene.camera,
                                                   projection_methods[index],
-                                                  depth_steps, depth_refine_steps, settings.multiview_steps)
+                                                  depth_steps, depth_refine_steps, settings.multiview_steps,
+                                                  settings.use_layered_visibility)
                 else:
                     proxy = make_proxy(source, frames[index], material,
                                        index, len(sources), resolution)
