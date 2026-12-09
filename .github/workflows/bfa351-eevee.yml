@@ -13,6 +13,7 @@ on:
       - scripts/qa_orbit_p0_suzanne_bfa.py
       - simplify/orbit.py
       - simplify/baked_correspondence.py
+      - simplify/orbit_confidence_math.py
       - simplify/atlas.py
       - simplify/edge_padding.py
       - simplify/view_tracking.py

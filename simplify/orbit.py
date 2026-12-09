@@ -20,6 +20,7 @@ from mathutils import Matrix, Vector
 from .capture import object_frame, temporary_render_scene
 from .layout import atlas_grid
 from .shader_math import MathGraph
+from .orbit_confidence_math import XYZ_ERROR_FADE_PIXELS, XYZ_EDGE_FEATHER_PIXELS
 
 AZIMUTH_COUNT = 36
 ELEVATION_COUNT = 9
@@ -459,19 +460,19 @@ def make_orbit_material(image, center, source_rotation,
                 # At 4 source pixels of reprojection error, use zero XYZ
                 # confidence, rather than an unrelated or occluded sample.
                 residual_weight = smooth_unit(f('SUBTRACT', 1.,
-                    f('MULTIPLY', error, float(resolution)/4.)))
+                    f('MULTIPLY', error, float(resolution)/XYZ_ERROR_FADE_PIXELS)))
                 # The final inverse-warp result must remain INSIDE its tile,
                 # not just the initial UV. Fade over 2 source pixels so
                 # a boundary crossing cannot produce a hard color switch.
                 edge_weight = f('MULTIPLY',
                     f('MULTIPLY',
-                        smooth_unit(f('MULTIPLY', gu, float(resolution)/2.)),
+                        smooth_unit(f('MULTIPLY', gu, float(resolution)/XYZ_EDGE_FEATHER_PIXELS)),
                         smooth_unit(f('MULTIPLY', f('SUBTRACT', 1., gu),
-                                                float(resolution)/2.))),
+                                                float(resolution)/XYZ_EDGE_FEATHER_PIXELS))),
                     f('MULTIPLY',
-                        smooth_unit(f('MULTIPLY', gv, float(resolution)/2.)),
+                        smooth_unit(f('MULTIPLY', gv, float(resolution)/XYZ_EDGE_FEATHER_PIXELS)),
                         smooth_unit(f('MULTIPLY', f('SUBTRACT', 1., gv),
-                                                float(resolution)/2.))))
+                                                float(resolution)/XYZ_EDGE_FEATHER_PIXELS))))
                 corrected = sample_tile(image, gu, gv,
                                         'Position-corrected color')
                 corrected_alpha = f('MULTIPLY', weight,
@@ -560,7 +561,9 @@ def make_orbit_material(image, center, source_rotation,
             3 if position_image is not None else 0)
         material['simplify_xyz_residual_confidence'] = position_image is not None
         material['simplify_xyz_error_fade_pixels'] = (
-            4.0 if position_image is not None else 0.0)
+            XYZ_ERROR_FADE_PIXELS if position_image is not None else 0.0)
+        material['simplify_xyz_edge_fade_pixels'] = (
+            XYZ_EDGE_FEATHER_PIXELS if position_image is not None else 0.0)
         material['simplify_orbit_views'] = VIEWS_PER_SOURCE
         material['simplify_projection_revision'] = (
             'XYZ_RESIDUAL_CONFIDENCE_2' if position_image is not None

@@ -71,10 +71,13 @@ try:
     assert len(proxy.data.polygons)==1
     assert not any(c.type=='TRACK_TO' for c in proxy.constraints)
     material=proxy.active_material
-    assert material['simplify_projection_revision']=='XYZ_BAKED_FALLBACK_1'
+    assert material['simplify_projection_revision']=='XYZ_RESIDUAL_CONFIDENCE_2'
+    assert material['simplify_xyz_residual_confidence']
+    assert material['simplify_xyz_error_fade_pixels']==4.0
+    assert material['simplify_xyz_edge_fade_pixels']==2.0
     assert material['simplify_position_map']
     assert material['simplify_xyz_iterations']==3
-    assert sum(n.type=='TEX_IMAGE' for n in material.node_tree.nodes)==20
+    assert sum(n.type=='TEX_IMAGE' for n in material.node_tree.nodes)==24
     assert all(n.image in (color_image, position_image)
                for n in material.node_tree.nodes if n.type=='TEX_IMAGE')
     source.hide_render=True
@@ -103,6 +106,6 @@ try:
     assert bpy.ops.simplify.restore()=={'FINISHED'}
     assert not any(obj.get('simplify_kind') for obj in bpy.data.objects)
     assert not any(im.get('simplify_owned_atlas') for im in bpy.data.images)
-    print('SIMPLIFY_ORBIT_XYZ_EEVEE_SMOKE_PASS',hits,'20 texture nodes',flush=True)
+    print('SIMPLIFY_ORBIT_XYZ_EEVEE_SMOKE_PASS',hits,'24 texture nodes; residual-confidence validated',flush=True)
 finally:
     simplify.unregister()
