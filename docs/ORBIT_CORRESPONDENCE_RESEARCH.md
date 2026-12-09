@@ -322,3 +322,77 @@ In the actual uploaded AppImage, a 50%-opaque texture gave center alpha 0.50196 
 New regression: scripts/smoke_orbit_shell_zoom_bfa.py. This tests that zooming does not cause a blank image or double alpha, and that the shell remains static. The older envelope smoke test was updated for the material revision.
 
 **Limitations:** These demonstrations used synthetic atlas colors, not complete Suzanne close-up image fidelity. Hard face selection and the 0.25 margin are not proven for arbitrary viewport near-clipping ranges or transparent objects overlapping the impostor. Full P0 no-snapping 360-degree free-view orbit remains NOT VERIFIED; P1 geometry/material accuracy remains secondary. Continue in Draft PR #1, EEVEE first and Cycles later.
+
+## P0: camera transform convention + virtual billboard through the eye — 2026-12-09
+
+**Engineering sources consulted:**
+- [Blender 3.5 Vector Transform API](https://docs.blender.org/api/3.5/bpy.types.ShaderNodeVectorTransform.html): camera/world vector transforms are shader node operations, not Python view-matrix multiplication.
+- [Blender 3.5 Geometry node](https://docs.blender.org/manual/en/3.5/render/shader_nodes/input/geometry.html): per-pixel Incoming and Backfacing signals.
+- [NVIDIA GPU Gems 3 True Impostors](https://developer.nvidia.com/gpugems/gpugems3/part-iv-image-effects/chapter-21-true-impostors): depth and actual view-ray intersection, including layered surface limitations.
+- [Blender 3.6 EEVEE transparency limitations](https://docs.blender.org/manual/en/3.6/render/eevee/materials/settings.html): no guaranteed per-fragment triangle sorting.
+
+### Verified defect 1: the ORTHO capture view was selected backwards
+
+A real Bforartists AppImage shader using the CAMERA-to-WORLD Vector
+Transform node showed that its local (0,0,+1) was mapped to the WORLD
+camera-FORWARD axis, opposite the real camera-back vector inferred from
+the Blender Python matrix. The previous ORTHO regression proved only
+that a rotating camera changed the image: it had accidentally asserted
+the WRONG sign of the captured source view.
+
+Corrected the shader to use CAMERA (0,0,-1). With an ORTHO camera
+rotating in place at -10°,0°,+10°, the red channel now reads
+0.43922,0.50196,0.56078, matching the actual expected view direction;
+the previous shader produced 0.56078,0.50196,0.43922. The regression
+test now asserts the ABSOLUTE direction instead of mere change.
+
+### Verified defect 2: the virtual image plane coincided with the eye
+
+The static six-face raster shell projects each fragment along the actual
+view ray onto a virtual plane through the ORIGINAL source center. If
+the perspective camera reaches that center, the camera position-minus-
+source vector is (0,0,0) and the image plane intersects the eye. Both
+the atlas direction and projected image become degenerate; the real
+prior EEVEE shader showed alpha=0 (fully transparent) at camera distance
+**exactly zero**, for 0°,90° and 180° camera directions. Previous
+tests at distance 0.5 therefore did not cover this defect.
+
+New method (implemented in commit f16ab58f): within a radius
+R = 0.65 × shell half-extent, compute a cubic-smooth C1 weight
+w = smoothstep(clamp(1 - distance/R,0,1)); otherwise w=0.
+Use (camera-center vector) + (R×w×camera-back vector) for capture view
+selection, and shift the virtual plane by (-R×w) along that back vector.
+Thus at source center a well-defined camera direction and a virtual
+image plane IN FRONT of the eye remain available. At or beyond R,
+w is exactly zero and the earlier shader math is unchanged.
+
+Actual Bforartists AppImage proof with the production static-envelope
+material and a spatially asymmetric directional atlas:
+
+| Camera distance | Test directions | Center alpha | Result |
+|---|---|---|---|
+| 6 | 0°,90°,180° | 1 | pixel-identical to old shader |
+| 1 | 0°,90°,180° | 1 | views remain distinct |
+| 0.1 | 0°,90°,180° | 1 | views remain distinct |
+| **0** | **0°,90°,180°** | **1** | previously alpha=0; now visible |
+
+At distance zero the three center-pixel red values are
+**182/255**, **118/255**, **55/255** (0°,90°,180°).
+At distance six the same three red values are identical pixel-for-pixel
+to the previous software build. A separate 50%-opacity test rendered
+0.50196 alpha BOTH at distance six and exactly at center, with no
+double-compositing. These prove an improvement in the static shader
+geometry, not Suzanne shape correctness.
+
+New reproducible tests: scripts/smoke_orbit_center_bfa.py,
+the corrected scripts/smoke_orbit_ortho_bfa.py, and
+tests/test_orbit_near_center.py (6 independent pure-math unit tests).
+
+**Known limits:** The new virtual plane is only an image projection
+surrogate, not true intersection with Suzanne's opaque mesh. The
+interior of a complex self-occluding mesh cannot be reconstructed
+correctly from one surface depth per captured direction. The
+distance-dependent near-field fallback requires dense genuine-source
+image QA, non-collinear viewer/object cases, multiple-layers and
+varying clip planes. It is not proof of P0 completely snapping-free
+orbit in every viewport configuration. DO NOT MERGE PR #1.
