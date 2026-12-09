@@ -131,3 +131,19 @@ reopening without the add-on. The legacy 8-step, zero-refinement path also
 passed its two-source cleanup test. Attempting an Ultra (64+3) visual test
 on software EGL timed out before any proxy render; Ultra is **NOT VERIFIED**.
 No conclusions about hardware GPU frame rate follow from this software test.
+
+
+## v0.3.3 – faster shader graph, unchanged depth sample budget
+
+DEPTH_MARCH now algebraically factors source-space ray projection, atlas UV
+mapping and normalized depth into coefficients shared by all ray steps. On the
+same 32 coarse + 3 refinement local Bforartists fixture, the shader graph
+shrunk **2,058 → 1,309 total nodes** while keeping all **37 Image Texture
+nodes**. The four-view image differences versus the previous shader are
+negligible, but they are not exactly zero at every angle.
+
+An Ultra 64+3 four-view test, which previously exceeded the software test
+budget, **completed in 35.01 seconds** with the factored local source.
+**Ultra produced worse image error than High in all four sphere views**, so
+higher steps are not automatically better. Hardware GPU performance remains
+unverified. See [docs/SHADER_AFFINE_OPT.md](docs/SHADER_AFFINE_OPT.md).

@@ -207,35 +207,60 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
             inset=.5/resolution
             width=1.0-2.0*inset
             
-            def packed_uv(uu,vv):
-                pu=f('DIVIDE',f('ADD',tile_col,f('ADD',inset,f('MULTIPLY',uu,width))),float(columns))
-                pv=f('DIVIDE',f('ADD',tile_row,f('ADD',inset,f('MULTIPLY',vv,width))),float(rows))
-                out=nodes.new('ShaderNodeCombineXYZ')
-                links.new(pu,out.inputs['X']);links.new(pv,out.inputs['Y'])
-                return out.outputs['Vector']
-            
-            pa=f('ADD',f('ADD',f('MULTIPLY',cx,p.outputs['X']),f('MULTIPLY',cy,p.outputs['Y'])),
-                      f('MULTIPLY',cz,p.outputs['Z']))
-            da=f('ADD',f('ADD',f('MULTIPLY',cx,d.outputs['X']),f('MULTIPLY',cy,d.outputs['Y'])),
-                      f('MULTIPLY',cz,d.outputs['Z']))
-            sgn=f('ADD',f('ADD',f('MULTIPLY',cx,sx),f('MULTIPLY',cy,sy)),f('MULTIPLY',cz,sz))
-            
+            # UV and depth are affine in ray distance t for any fixed face.
+            # Factor their origins/slopes once per shader invocation instead
+            # of re-creating vector and atlas projection nodes at each depth
+            # sample. This leaves the sampling count and visual algorithm intact.
+            x_weight=f('ADD',cy,f('MULTIPLY',cz,sz))
+            z_weight=f('MULTIPLY',-1.0,f('MULTIPLY',cx,sx))
+            y_weight=f('ADD',cx,cz)
+            vz_weight=f('MULTIPLY',-1.0,f('MULTIPLY',cy,sy))
+            u_origin=f('ADD',.5,f('ADD',
+                f('MULTIPLY',x_weight,p.outputs['X']),
+                f('MULTIPLY',z_weight,p.outputs['Z'])))
+            u_slope=f('ADD',
+                f('MULTIPLY',x_weight,d.outputs['X']),
+                f('MULTIPLY',z_weight,d.outputs['Z']))
+            v_origin=f('ADD',.5,f('ADD',
+                f('MULTIPLY',y_weight,p.outputs['Y']),
+                f('MULTIPLY',vz_weight,p.outputs['Z'])))
+            v_slope=f('ADD',
+                f('MULTIPLY',y_weight,d.outputs['Y']),
+                f('MULTIPLY',vz_weight,d.outputs['Z']))
+
             def projected_uv(t):
-                scale=nodes.new('ShaderNodeVectorMath')
-                scale.operation='SCALE'
-                links.new(direction.outputs['Vector'],scale.inputs[0])
-                links.new(t,scale.inputs[3])
-                pos=_voperation(nodes,links,'ADD',texcoords.outputs['Object'],scale.outputs[0])
-                split=nodes.new('ShaderNodeSeparateXYZ')
-                links.new(pos,split.inputs['Vector'])
-                x,y,z=(split.outputs[k] for k in 'XYZ')
-                uu=f('ADD',.5,f('ADD',f('ADD',
-                   f('MULTIPLY',cx,f('MULTIPLY',-1,f('MULTIPLY',sx,z))),
-                   f('MULTIPLY',cy,x)),f('MULTIPLY',cz,f('MULTIPLY',sz,x))))
-                vv=f('ADD',.5,f('ADD',f('MULTIPLY',f('ADD',cx,cz),y),
-                   f('MULTIPLY',cy,f('MULTIPLY',-1,f('MULTIPLY',sy,z)))))
-                return uu,vv
-            
+                return (f('ADD',u_origin,f('MULTIPLY',u_slope,t)),
+                        f('ADD',v_origin,f('MULTIPLY',v_slope,t)))
+
+            atlas_u_origin=f('DIVIDE',f('ADD',tile_col,
+                f('ADD',inset,f('MULTIPLY',u_origin,width))),float(columns))
+            atlas_v_origin=f('DIVIDE',f('ADD',tile_row,
+                f('ADD',inset,f('MULTIPLY',v_origin,width))),float(rows))
+            atlas_u_slope=f('MULTIPLY',u_slope,width/float(columns))
+            atlas_v_slope=f('MULTIPLY',v_slope,width/float(rows))
+
+            def atlas_uv_at(t):
+                pu=f('ADD',atlas_u_origin,f('MULTIPLY',atlas_u_slope,t))
+                pv=f('ADD',atlas_v_origin,f('MULTIPLY',atlas_v_slope,t))
+                out=nodes.new('ShaderNodeCombineXYZ')
+                links.new(pu,out.inputs['X'])
+                links.new(pv,out.inputs['Y'])
+                return out.outputs['Vector']
+
+            pa=f('ADD',f('ADD',f('MULTIPLY',cx,p.outputs['X']),
+                             f('MULTIPLY',cy,p.outputs['Y'])),
+                       f('MULTIPLY',cz,p.outputs['Z']))
+            da=f('ADD',f('ADD',f('MULTIPLY',cx,d.outputs['X']),
+                             f('MULTIPLY',cy,d.outputs['Y'])),
+                       f('MULTIPLY',cz,d.outputs['Z']))
+            sgn=f('ADD',f('ADD',f('MULTIPLY',cx,sx),
+                              f('MULTIPLY',cy,sy)),f('MULTIPLY',cz,sz))
+            depth_origin=f('SUBTRACT',.5,f('MULTIPLY',sgn,pa))
+            depth_slope=f('MULTIPLY',-1.0,f('MULTIPLY',sgn,da))
+
+            def depth_at(t):
+                return f('ADD',depth_origin,f('MULTIPLY',depth_slope,t))
+
             # First-hit search against orthographic source depth.
             # High-sampling experimental POC, not the optimized original shader.
             span=f('SUBTRACT',leave,enter)
@@ -249,10 +274,10 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
                 sampler.interpolation='Linear'
                 sampler.extension='CLIP'
                 sampler.label='Geometric depth %02d' % iteration
-                links.new(packed_uv(uu,vv),sampler.inputs['Vector'])
+                links.new(atlas_uv_at(t),sampler.inputs['Vector'])
                 rgb=nodes.new('ShaderNodeSeparateRGB')
                 links.new(sampler.outputs['Color'],rgb.inputs['Image'])
-                current=f('SUBTRACT',.5,f('MULTIPLY',sgn,f('ADD',pa,f('MULTIPLY',t,da))))
+                current=depth_at(t)
                 reached=f('GREATER_THAN',current,f('SUBTRACT',rgb.outputs['R'],.007))
                 inside=f('MULTIPLY',
                          f('MULTIPLY',f('GREATER_THAN',uu,0),f('LESS_THAN',uu,1)),
@@ -278,10 +303,10 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
                     sampler.interpolation='Linear'
                     sampler.extension='CLIP'
                     sampler.label='Depth bisection %02d' % iteration
-                    links.new(packed_uv(um,vm),sampler.inputs['Vector'])
+                    links.new(atlas_uv_at(mid_t),sampler.inputs['Vector'])
                     rgb=nodes.new('ShaderNodeSeparateRGB')
                     links.new(sampler.outputs['Color'],rgb.inputs['Image'])
-                    current=f('SUBTRACT',.5,f('MULTIPLY',sgn,f('ADD',pa,f('MULTIPLY',mid_t,da))))
+                    current=depth_at(mid_t)
                     reached=f('GREATER_THAN',current,f('SUBTRACT',rgb.outputs['R'],.007))
                     inside=f('MULTIPLY',
                         f('MULTIPLY',f('GREATER_THAN',um,0),f('LESS_THAN',um,1)),
@@ -303,7 +328,7 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
             image_node.interpolation='Linear'
             image_node.extension='CLIP'
             image_node.label='Depth-adjusted color atlas lookup'
-            links.new(packed_uv(uu,vv),image_node.inputs['Vector'])
+            links.new(atlas_uv_at(first_t),image_node.inputs['Vector'])
         else:
             raise ValueError('Unsupported projection method')
         # Captures currently store illuminated EEVEE beauty colors, not separate
@@ -320,6 +345,7 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
         links.new(emissive.outputs['Emission'], mixed.inputs[2])
         output = nodes.new('ShaderNodeOutputMaterial')
         links.new(mixed.outputs[0], output.inputs['Surface'])
+        material['simplify_affine_depth'] = projection_method == 'DEPTH_MARCH'
         material['simplify_mode'] = 'SINGLE_RAYBOX_POC'
         material['simplify_projection_method'] = projection_method
         material['simplify_depth_steps'] = depth_steps if projection_method == 'DEPTH_MARCH' else 0

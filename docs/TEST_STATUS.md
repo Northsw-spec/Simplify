@@ -133,3 +133,27 @@ implemented. No GPU hardware performance measurement has been conducted.
   execution/compilation risk*, not proof that Ultra is broken on real GPUs.
   Do not repeat this expensive check on every commit; use a time-bounded
   dedicated GPU profiling run when suitable hardware is available.
+
+
+## v0.3.3 affine depth projection local runtime evaluation
+
+- **T0 PASS:** 33/33 pure Python unit tests, including 3 independent
+  equivalence tests for six face bases, affine atlas UV and ray depth.
+- **T1 PASS on local refactored source:** user-supplied Bforartists 3.5.1
+  AppImage, software EGL, High 32+3 generation, packed atlas, restore.
+- **Graph size 32+3:** 2,058 → 1,309 material nodes; textures remain 37.
+- **T2 near-equivalent:** four-view image mean RGBA pixel difference of
+  0.000 / 0.004 / 0.000 / 0.015 versus the previous version.
+- **T2 Ultra 64+3:** local four-view EEVEE test finished in 35.01 seconds
+  (full process). Previous unoptimized software test hit its time budget.
+  Against the sphere's original render, RGB errors after white alpha
+  compositing (0–255): High 32+3 = **2.751, 5.449, 2.690, 3.894**;
+  Ultra 64+3 = **2.915, 5.975, 2.890, 4.619**. Ultra is therefore **worse
+  at all four tested angles**, despite more sampling.
+- **NOT RUN:** hardware GPU compile/frame/VRAM benchmarks and full multi-view
+  fusion, foliage, concave occlusion, accurate PBR and original-add-on A/B.
+
+This evaluation was on a local patch. The *exact GitHub commit* will need
+its own CI and Bforartists verification; CI-only success does not establish
+render correctness. The earlier v0.3.2 Ultra timeout remains a historical
+fact for the earlier shader architecture.
