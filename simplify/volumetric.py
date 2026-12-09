@@ -397,6 +397,10 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
         is_envelope = projection_method in {
             'ORBIT_ENVELOPE', 'ORBIT_XYZ_ENVELOPE'}
         is_xyz = projection_method in {'ORBIT_XYZ', 'ORBIT_XYZ_ENVELOPE'}
+        envelope_side = None
+        if is_envelope:
+            from .capture import object_frame
+            envelope_side = max(object_frame(source)[1], side) * 1.10
         if is_orbit:
             from .orbit import make_orbit_material
             distance = (camera.matrix_world.translation - center).length
@@ -406,7 +410,8 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
                     depth_image if is_xyz else None),
                 camera_distance=distance,
                 capture_perspective=camera.data.type == 'PERSP',
-                static_envelope=is_envelope)
+                static_envelope=is_envelope,
+                envelope_half_extent=(envelope_side * .5 if is_envelope else None))
         elif projection_method == 'VIRTUAL3':
             from .virtual_planes_nodes import make_virtual_planes_material
             material = make_virtual_planes_material(
@@ -420,13 +425,10 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
             ('Simplify_StaticRayEnvelope_' if is_envelope else
              'Simplify_SinglePlane_') + source.name)
         if is_envelope:
-            from .capture import object_frame
             # Enclose source geometry AND the virtual screen at bake scale.
             # 12 triangles / 6 closed front surfaces, never crossing cards.
             # All surfaces use EXACTLY the same view-ray projection; there
             # is no cube-face sampling, view switch, or TRACK_TO constraint.
-            source_side = object_frame(source)[1]
-            envelope_side = max(source_side, side) * 1.10
             a = envelope_side / (2.0 * side)
             verts = [(-a,-a,-a),(a,-a,-a),(a,a,-a),(-a,a,-a),
                      (-a,-a,a),(a,-a,a),(a,a,a),(-a,a,a)]

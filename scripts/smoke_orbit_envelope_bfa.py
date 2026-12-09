@@ -111,11 +111,13 @@ try:
                            for obj in scene.objects)
             mat=proxy.active_material
             assert mat['simplify_static_ray_envelope']
-            assert mat.use_backface_culling
+            assert not mat.use_backface_culling
+            assert mat['simplify_envelope_camera_side_gate']
+            assert mat['simplify_envelope_near_clip_margin']==.25
             assert mat.blend_method=='BLEND'
             assert mat['simplify_projection_revision']==(
-                'XYZ_STATIC_RAY_ENVELOPE_1'
-                if 'XYZ' in mode else 'STATIC_RAY_ENVELOPE_1')
+                'XYZ_STATIC_RAY_ENVELOPE_2'
+                if 'XYZ' in mode else 'STATIC_RAY_ENVELOPE_2')
             assert sum(n.type=='TEX_IMAGE' for n in mat.node_tree.nodes)==(
                 24 if 'XYZ' in mode else 4)
             matrix_before=tuple(tuple(v for v in row) for row in proxy.matrix_world)

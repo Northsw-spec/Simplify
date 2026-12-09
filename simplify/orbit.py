@@ -122,7 +122,8 @@ def capture_orbit_sources(context, sources, resolution, samples):
 def make_orbit_material(image, center, source_rotation,
                         source_index, source_count, resolution, capture_span,
                         position_image=None, camera_distance=None,
-                        capture_perspective=True, static_envelope=False):
+                        capture_perspective=True, static_envelope=False,
+                        envelope_half_extent=None):
     """Interpolate four closest spherical capture tiles using ONE atlas.
 
     Adjacent captures are 10 degrees apart in azimuth and 22.5 in
@@ -139,6 +140,10 @@ def make_orbit_material(image, center, source_rotation,
             raise ValueError('XYZ orbit requires a valid capture camera distance')
         if not position_image.is_float:
             raise ValueError('XYZ atlas must be a floating point image')
+    if static_envelope and (envelope_half_extent is None or
+                            not math.isfinite(envelope_half_extent) or
+                            envelope_half_extent <= 0.0):
+        raise ValueError('Static envelope requires a positive half extent')
     material = bpy.data.materials.new('Simplify Orbit %03d' % source_index)
     try:
         material.use_nodes = True
@@ -147,11 +152,11 @@ def make_orbit_material(image, center, source_rotation,
         # alpha blend preserves continuously varying atlas coverage.
         # Sorting/shadow trade-offs are P1, to be measured separately.
         material.blend_method = 'BLEND'
-        # A closed static ray envelope must use only FRONT surfaces to avoid
-        # double-drawing translucent backfaces in EEVEE. This is NOT a
-        # crossed-card / cube-face atlas; all six faces use one continuous
-        # ray-to-virtual-billboard shader.
-        material.use_backface_culling = bool(static_envelope)
+        # Static shells must draw FRONT surfaces outside and BACK surfaces
+        # inside. Blind backface culling made the impostor disappear when
+        # the viewer crossed the shell during zoom. A shader-side gate
+        # below prevents the alpha-doubling of rendering both surfaces.
+        material.use_backface_culling = False
         nodes = material.node_tree.nodes
         links = material.node_tree.links
         nodes.clear()
@@ -608,6 +613,32 @@ def make_orbit_material(image, center, source_rotation,
             links.new(corr_rgb.outputs[0], mix_rgb.inputs['Color2'])
             output_color = mix_rgb.outputs['Color']
 
+        if static_envelope:
+            # One selected shell intersection per view ray. Outside:
+            # forward-facing near shell. Inside (or when the near face
+            # would be clipped by the view near plane): rear shell face.
+            # Both lie on the same virtual ray Q, so this selection
+            # preserves the same image and avoids double alpha blending.
+            local_camera = nodes.new('ShaderNodeVectorRotate')
+            local_camera.rotation_type = 'EULER_XYZ'
+            local_camera.inputs['Rotation'].default_value = (
+                source_rotation.inverted().to_euler())
+            links.new(delta.outputs['Vector'], local_camera.inputs['Vector'])
+            split_camera = nodes.new('ShaderNodeSeparateXYZ')
+            links.new(local_camera.outputs['Vector'], split_camera.inputs['Vector'])
+            inside_or_near = 1.0
+            for axis in 'XYZ':
+                inside_or_near = f('MULTIPLY', inside_or_near,
+                    f('LESS_THAN', f('ABSOLUTE', split_camera.outputs[axis]),
+                      envelope_half_extent + .25))
+            backfacing = geometry.outputs['Backfacing']
+            show_back = f('MULTIPLY', inside_or_near, backfacing)
+            show_front = f('MULTIPLY',
+                f('SUBTRACT', 1., inside_or_near),
+                f('SUBTRACT', 1., backfacing))
+            face_weight = f('ADD', show_front, show_back)
+            alpha = f('MULTIPLY', alpha, face_weight)
+
         emission = nodes.new('ShaderNodeEmission')
         links.new(output_color, emission.inputs['Color'])
         transparent = nodes.new('ShaderNodeBsdfTransparent')
@@ -623,6 +654,9 @@ def make_orbit_material(image, center, source_rotation,
              else 'ORBIT_ENVELOPE') if static_envelope
             else ('ORBIT_XYZ' if position_image is not None else 'ORBIT'))
         material['simplify_static_ray_envelope'] = bool(static_envelope)
+        material['simplify_envelope_camera_side_gate'] = bool(static_envelope)
+        material['simplify_envelope_near_clip_margin'] = (
+            .25 if static_envelope else 0.0)
         material['simplify_color_texture_nodes'] = (
             24 if position_image is not None else 4)
         material['simplify_position_map'] = position_image is not None
@@ -635,8 +669,8 @@ def make_orbit_material(image, center, source_rotation,
             XYZ_EDGE_FEATHER_PIXELS if position_image is not None else 0.0)
         material['simplify_orbit_views'] = VIEWS_PER_SOURCE
         material['simplify_projection_revision'] = (
-            'XYZ_STATIC_RAY_ENVELOPE_1' if static_envelope and position_image is not None
-            else 'STATIC_RAY_ENVELOPE_1' if static_envelope
+            'XYZ_STATIC_RAY_ENVELOPE_2' if static_envelope and position_image is not None
+            else 'STATIC_RAY_ENVELOPE_2' if static_envelope
             else 'XYZ_RESIDUAL_CONFIDENCE_2' if position_image is not None
             else 'POLE_CANONICAL_REPROJECT_3')
         material['simplify_pole_captures_per_pole'] = 1
