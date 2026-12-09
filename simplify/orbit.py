@@ -249,6 +249,20 @@ def make_orbit_material(image, center, source_rotation,
                             f('MAXIMUM', 0.0, e_floor))
         e_fraction = f('MINIMUM', 1.0, f('MAXIMUM', 0.0,
                        f('SUBTRACT', e_float, e_floor)))
+        if static_envelope:
+            # Cubic Hermite easing makes angular frame weights C1 across
+            # every 10-degree azimuth and 22.5-degree elevation boundary.
+            # Without it bilinear weights are merely C0: their slopes jump
+            # even if consecutive frame colors happen to match. Crucially
+            # the polar-row derivatives approach zero when e->+/-90 deg,
+            # while the canonical polar capture is azimuth-independent.
+            # Only experimental STATIC modes use eased weights. Retain the
+            # previously measured ORBIT single-quad modes as A/B baselines.
+            def angular_smoothstep(v):
+                return f('MULTIPLY', f('MULTIPLY', v, v),
+                    f('SUBTRACT', 3., f('MULTIPLY', 2., v)))
+            a_fraction = angular_smoothstep(a_fraction)
+            e_fraction = angular_smoothstep(e_fraction)
         a_inverse = f('SUBTRACT', 1.0, a_fraction)
         e_inverse = f('SUBTRACT', 1.0, e_fraction)
         candidates = (
@@ -703,6 +717,10 @@ def make_orbit_material(image, center, source_rotation,
         material['simplify_near_center_radius'] = (
             envelope_half_extent * .65 if
             static_envelope and capture_perspective else 0.0)
+        material['simplify_angular_interpolation'] = (
+            'C1_SMOOTHSTEP' if static_envelope else 'LINEAR')
+        material['simplify_angular_weight_derivative_zero_at_bins'] = bool(
+            static_envelope)
         material['simplify_color_texture_nodes'] = (
             24 if position_image is not None else 4)
         material['simplify_position_map'] = position_image is not None
@@ -715,8 +733,8 @@ def make_orbit_material(image, center, source_rotation,
             XYZ_EDGE_FEATHER_PIXELS if position_image is not None else 0.0)
         material['simplify_orbit_views'] = VIEWS_PER_SOURCE
         material['simplify_projection_revision'] = (
-            'XYZ_STATIC_RAY_ENVELOPE_3' if static_envelope and position_image is not None
-            else 'STATIC_RAY_ENVELOPE_3' if static_envelope
+            'XYZ_STATIC_RAY_ENVELOPE_4' if static_envelope and position_image is not None
+            else 'STATIC_RAY_ENVELOPE_4' if static_envelope
             else 'XYZ_RESIDUAL_CONFIDENCE_2' if position_image is not None
             else 'POLE_CANONICAL_REPROJECT_3')
         material['simplify_pole_captures_per_pole'] = 1

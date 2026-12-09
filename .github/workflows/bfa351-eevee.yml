@@ -20,6 +20,7 @@ on:
       - simplify/baked_correspondence.py
       - simplify/orbit_confidence_math.py
       - simplify/orbit_near_center_math.py
+      - simplify/orbit_angular_weights.py
       - simplify/atlas.py
       - simplify/edge_padding.py
       - simplify/view_tracking.py
