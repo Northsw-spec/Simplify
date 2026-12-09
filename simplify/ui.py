@@ -7,10 +7,10 @@ from bpy.props import BoolProperty, EnumProperty, IntProperty
 class SIMPLIFY_PG_settings(bpy.types.PropertyGroup):
     geometry_mode: EnumProperty(
         name='Geometry / Shader',
-        description='Compare virtual research projection against existing depth and crossed-card modes',
+        description='ORBIT P0 experiment: one physical card, polar views and camera/viewport tracking; other modes are legacy',
         items=[('VIRTUAL3', 'Virtual 3-plane (research)', 'Three alpha-weighted six-view projections; fails visual orbit acceptance'),
-               ('ORBIT', 'Orbit multi-view (research)', 'One card, 324 perspective-matched captures, 4-neighbor angular blend; opt-in research'),
-               ('TRIPLANAR', 'Legacy physical three cards', 'Crossed cards distort complex meshes'),
+               ('ORBIT', 'Orbit P0: one card (experimental)', 'One front-facing physical card, 324 directional captures including exact poles; 4-neighbor roll-aware reprojection; snapping NOT VERIFIED'),
+               ('TRIPLANAR', 'Legacy 3 crossed cards (rejected)', 'Rejected for main orbit requirement: visible card intersections and distortion'),
                ('SINGLE', 'Legacy ray/depth experiment', 'Expensive, incomplete ray-box / depth-march comparison')],
         default='SINGLE',
     )
@@ -88,7 +88,7 @@ class SIMPLIFY_PT_main(bpy.types.Panel):
         layout = self.layout
         settings = context.scene.simplify_settings
         column = layout.column(align=True)
-        column.label(text='Six-view atlas capture')
+        column.label(text='Capture: 6 faces or 324 orbit views')
         column.prop(settings, 'geometry_mode')
         column.prop(settings, 'tile_resolution')
         column.prop(settings, 'render_samples')
@@ -124,10 +124,15 @@ class SIMPLIFY_PT_main(bpy.types.Panel):
             layout.label(text='Virtual3: research, EEVEE NOT verified', icon='ERROR')
             layout.label(text='One sample, no alpha-hole fallback or true depth')
             layout.label(text='Scene camera tracking only; no viewport orbit')
+        elif settings.geometry_mode == 'ORBIT':
+            layout.label(text='P0: SNAP-FREE ORBIT NOT VERIFIED', icon='ERROR')
+            layout.label(text='1 front-facing card, not 3 crossed cards', icon='INFO')
+            layout.label(text='Tracking: active viewport or scene camera', icon='INFO')
+            layout.label(text='Pole/reprojection experiment; image QA pending', icon='ERROR')
         elif settings.geometry_mode == 'SINGLE':
             layout.label(text='Legacy depth path: camera required', icon='INFO')
             layout.label(text='Suzanne orbit still fails fidelity gate', icon='ERROR')
             layout.label(text='Depth POC: not yet final PBR')
         else:
-            layout.label(text='Crossed cards distort complex meshes', icon='ERROR')
+            layout.label(text='Legacy crossed cards: orbit rejected', icon='ERROR')
         layout.label(text='True PBR / displaced billboard not yet verified')
