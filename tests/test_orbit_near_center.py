@@ -49,6 +49,38 @@ class NearCenterShaderMathTests(unittest.TestCase):
                 for d in (-.01,0.,.01)]
         self.assertTrue(all(v>.99 for v in values))
 
+    def test_opposed_eye_plane_crossing_fades_instead_of_flipping(self):
+        r=1.7875
+        n=(1.,0.,0.)
+        before=m.eye_plane_visibility((-.49*r,0.,0.),n,r)
+        at=m.eye_plane_visibility((-.50*r,0.,0.),n,r)
+        after=m.eye_plane_visibility((-.51*r,0.,0.),n,r)
+        self.assertTrue(0 < before < .2)
+        self.assertEqual(at,0.0)
+        self.assertEqual(after,0.0)
+        # Eye plane can pass precisely through the camera at d=R/2.
+        self.assertAlmostEqual(m.near_center_extension(.5*r,r),.5*r)
+
+    def test_source_facing_eye_plane_has_no_alpha_regression(self):
+        r=1.7875;n=(1.,0.,0.)
+        for d in (0.,.1,.49*r,.5*r,.51*r,1.0,6.0):
+            self.assertEqual(
+                m.eye_plane_visibility((d,0.,0.),n,r),1.0)
+
+    def test_looking_away_far_from_source_is_hidden(self):
+        r=1.7875;n=(1.,0.,0.)
+        for d in (.5*r,.51*r,.9*r,2*r,10*r):
+            self.assertEqual(
+                m.eye_plane_visibility((-d,0.,0.),n,r),0.0)
+
+    def test_invalid_visibility_parameters_rejected(self):
+        with self.assertRaises(ValueError):
+            m.eye_plane_visibility((0.,0.,0.),(1.,0.,0.),0.)
+        with self.assertRaises(ValueError):
+            m.eye_plane_visibility((0.,0.,0.),(1.,0.,0.),1.,0.)
+        with self.assertRaises(ValueError):
+            m.eye_plane_visibility((float('nan'),0.,0.),(1.,0.,0.),1.)
+
     def test_invalid_fails_closed(self):
         for d,r in ((-1,1),(0,0),(math.inf,1)):
             with self.assertRaises(ValueError):

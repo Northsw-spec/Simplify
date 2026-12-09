@@ -47,7 +47,7 @@ source.hide_set(True)
 mat=proxy.active_material
 assert mat['simplify_envelope_camera_side_gate']
 assert mat['simplify_envelope_near_clip_margin']==.25
-assert mat['simplify_projection_revision']=='STATIC_RAY_ENVELOPE_4'
+assert mat['simplify_projection_revision']=='STATIC_RAY_ENVELOPE_5'
 assert not mat.use_backface_culling
 assert not proxy.constraints
 before=tuple(tuple(row) for row in proxy.matrix_world)

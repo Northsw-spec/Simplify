@@ -673,6 +673,33 @@ def make_orbit_material(image, center, source_rotation,
             links.new(corr_rgb.outputs[0], mix_rgb.inputs['Color2'])
             output_color = mix_rgb.outputs['Color']
 
+        if static_envelope and capture_perspective:
+            # A camera inside the shell may face AWAY from the source:
+            # delta=-d*N while the C1 near-center extension=+w*R*N.
+            # At d=R/2 these cancel exactly. More importantly the
+            # virtual plane also passes through the eye at that pose.
+            # Outside that pose the selected atlas can flip by 180deg.
+            #
+            # A plane behind the eye is not a visible impostor. Fade its
+            # opacity smoothly to zero as the virtual plane approaches
+            # the eye from in front. This masks the singular transition
+            # without changing normal object-facing views or adding a
+            # geometry card, timer or hard cut.
+            camera_along = nodes.new('ShaderNodeVectorMath')
+            camera_along.operation = 'DOT_PRODUCT'
+            links.new(delta.outputs['Vector'], camera_along.inputs[0])
+            links.new(view_back.outputs['Vector'], camera_along.inputs[1])
+            front_separation = f('SUBTRACT', camera_along.outputs['Value'],
+                                 near_center_offset)
+            scaled_separation = f('DIVIDE', front_separation,
+                                  .15 * envelope_half_extent * .65)
+            front_t = f('MAXIMUM', 0.,
+                        f('MINIMUM', 1., scaled_separation))
+            front_t2 = f('MULTIPLY', front_t, front_t)
+            front_confidence = f('MULTIPLY', front_t2,
+                               f('SUBTRACT', 3., f('MULTIPLY', 2., front_t)))
+            alpha = f('MULTIPLY', alpha, front_confidence)
+
         if static_envelope:
             # One selected shell intersection per view ray. Outside:
             # forward-facing near shell. Inside (or when the near face
@@ -722,6 +749,10 @@ def make_orbit_material(image, center, source_rotation,
         material['simplify_near_center_radius'] = (
             envelope_half_extent * .65 if
             static_envelope and capture_perspective else 0.0)
+        material['simplify_eye_plane_visibility_fade'] = bool(
+            static_envelope and capture_perspective)
+        material['simplify_eye_plane_fade_fraction'] = (
+            .15 if static_envelope and capture_perspective else 0.0)
         material['simplify_angular_interpolation'] = (
             'C1_SMOOTHSTEP' if static_envelope else 'LINEAR')
         material['simplify_angular_weight_derivative_zero_at_bins'] = bool(
@@ -738,8 +769,8 @@ def make_orbit_material(image, center, source_rotation,
             XYZ_EDGE_FEATHER_PIXELS if position_image is not None else 0.0)
         material['simplify_orbit_views'] = VIEWS_PER_SOURCE
         material['simplify_projection_revision'] = (
-            'XYZ_STATIC_RAY_ENVELOPE_4' if static_envelope and position_image is not None
-            else 'STATIC_RAY_ENVELOPE_4' if static_envelope
+            'XYZ_STATIC_RAY_ENVELOPE_5' if static_envelope and position_image is not None
+            else 'STATIC_RAY_ENVELOPE_5' if static_envelope
             else 'XYZ_RESIDUAL_CONFIDENCE_2' if position_image is not None
             else 'POLE_CANONICAL_REPROJECT_3')
         material['simplify_pole_captures_per_pole'] = 1

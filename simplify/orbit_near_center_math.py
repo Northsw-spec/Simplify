@@ -53,3 +53,27 @@ def intersect_virtual_plane(position, incoming, camera_back, center, offset):
     d=tuple(position[i]-center[i] for i in range(3))
     t=(offset-dot(d,camera_back))/denominator
     return tuple(position[i]+t*incoming[i] for i in range(3))
+
+
+
+def eye_plane_visibility(camera_relative, camera_back, radius,
+                         fade_fraction=.15):
+    """C1 alpha confidence for a virtual plane in front of the camera.
+
+    A camera looking away from the source may have its virtual eye-facing
+    image plane cross the eye at d=radius/2; the source can change from
+    the opposite to the forward capture in one instant if not masked.
+    This attenuation is deliberately *not* a geometry/occlusion solution.
+    """
+    if len(camera_relative)!=3 or len(camera_back)!=3:
+        raise ValueError('Expected three-vector')
+    if not all(math.isfinite(x) for x in
+               (*camera_relative,*camera_back,radius,fade_fraction)):
+        raise ValueError('Non-finite camera or fade input')
+    if radius<=0 or fade_fraction<=0:
+        raise ValueError('Invalid radius or fade fraction')
+    distance=math.sqrt(sum(x*x for x in camera_relative))
+    extension=near_center_extension(distance,radius)
+    separation=(sum(a*b for a,b in zip(camera_relative,camera_back))+
+                extension)
+    return smoothstep(separation/(radius*fade_fraction))
