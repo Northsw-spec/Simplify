@@ -123,8 +123,11 @@ def make_orbit_material(image, center, source_rotation,
     material = bpy.data.materials.new('Simplify Orbit %03d' % source_index)
     try:
         material.use_nodes = True
-        material.blend_method = 'CLIP'
-        material.alpha_threshold = .5
+        # P0: a binary alpha cutoff makes silhouettes suddenly appear or
+        # disappear despite continuous angular interpolation. EEVEE's
+        # alpha blend preserves continuously varying atlas coverage.
+        # Sorting/shadow trade-offs are P1, to be measured separately.
+        material.blend_method = 'BLEND'
         material.use_backface_culling = False
         nodes = material.node_tree.nodes
         links = material.node_tree.links
@@ -224,11 +227,20 @@ def make_orbit_material(image, center, source_rotation,
                        f('MULTIPLY', sine, horizontal))
             raw_u = f('ADD', .5, right_dot)
             raw_v = f('ADD', .5, up_dot)
-            valid_u = f('MULTIPLY', f('GREATER_THAN', raw_u, 0.0),
-                        f('LESS_THAN', raw_u, 1.0))
-            valid_v = f('MULTIPLY', f('GREATER_THAN', raw_v, 0.0),
-                        f('LESS_THAN', raw_v, 1.0))
-            valid = f('MULTIPLY', valid_u, valid_v)
+            # Feather the physical edges of the captured image instead
+            # of abrupt binary in/out comparisons. One-to-two texel fade
+            # prevents angle-dependent tile truncation from snapping.
+            fade_width = float(resolution) / 1.5
+            edge_l = f('MINIMUM', 1.0, f('MAXIMUM', 0.0,
+                       f('MULTIPLY', raw_u, fade_width)))
+            edge_r = f('MINIMUM', 1.0, f('MAXIMUM', 0.0,
+                       f('MULTIPLY', f('SUBTRACT', 1.0, raw_u), fade_width)))
+            edge_b = f('MINIMUM', 1.0, f('MAXIMUM', 0.0,
+                       f('MULTIPLY', raw_v, fade_width)))
+            edge_t = f('MINIMUM', 1.0, f('MAXIMUM', 0.0,
+                       f('MULTIPLY', f('SUBTRACT', 1.0, raw_v), fade_width)))
+            valid = f('MULTIPLY', f('MULTIPLY', edge_l, edge_r),
+                      f('MULTIPLY', edge_b, edge_t))
             u = f('MAXIMUM', 0.0, f('MINIMUM', 1.0, raw_u))
             v = f('MAXIMUM', 0.0, f('MINIMUM', 1.0, raw_v))
             tile = f('ADD', float(source_index * VIEWS_PER_SOURCE),
@@ -292,7 +304,7 @@ def make_orbit_material(image, center, source_rotation,
         material['simplify_projection_method'] = 'ORBIT'
         material['simplify_color_texture_nodes'] = 4
         material['simplify_orbit_views'] = VIEWS_PER_SOURCE
-        material['simplify_projection_revision'] = 'POLE_ROLL_REPROJECT_1'
+        material['simplify_projection_revision'] = 'POLE_ROLL_REPROJECT_2'
         return material
     except Exception:
         bpy.data.materials.remove(material)
