@@ -95,3 +95,46 @@ def temporal_residual_mae(reference_previous, reference_next,
                          _composite(proxy_previous[i+k],proxy_previous[i+3]))
             error+=abs(delta_proxy-delta_reference)
     return error/(3*size)
+
+
+
+def midpoint_visible_rgba_mae(previous, middle, following):
+    """Visible temporal second difference for THREE equally spaced RGBA8 frames.
+
+    Straight RGB values under fully transparent pixels are invisible; raw
+    subtraction of those colors creates false 'snapping' results. Multiply
+    color by alpha before temporal comparison and measure alpha changes on
+    their own. Report both the average and per-pixel extreme values.
+
+    This is image-space motion evidence, NOT a proof of 360-degree P0
+    acceptance: blur may reduce error and real disocclusion requires manual
+    visual examination. Use the same camera pose/timing for source/proxy.
+    """
+    size = _validate_rgba(middle)
+    if _validate_rgba(previous) != size or _validate_rgba(following) != size:
+        raise ValueError('Three temporal image buffers must share dimensions')
+    color_error = 0.0
+    alpha_error = 0.0
+    pixel_errors = []
+    for i in range(0,4*size,4):
+        al = previous[i+3]/255.0
+        am = middle[i+3]/255.0
+        ar = following[i+3]/255.0
+        color_pixel = sum(
+            abs(middle[i+k]*am - 0.5*(previous[i+k]*al +
+                                     following[i+k]*ar))
+            for k in range(3)
+        )
+        alpha_pixel = abs(middle[i+3] -
+                          0.5*(previous[i+3]+following[i+3]))
+        color_error += color_pixel
+        alpha_error += alpha_pixel
+        pixel_errors.append((color_pixel+alpha_pixel)/4.0)
+    pixel_errors.sort()
+    return {
+        'premultiplied_rgb_mae': color_error/(3*size),
+        'alpha_mae': alpha_error/size,
+        'visible_rgba_mae': (color_error+alpha_error)/(4*size),
+        'peak_pixel_rgba_mae': pixel_errors[-1],
+        'p999_pixel_rgba_mae': pixel_errors[int(0.999*(size-1))],
+    }

@@ -91,3 +91,53 @@ expensive additional 324-color-frame render. The synthetic fixture is not
 an image-fidelity acceptance. **P0 remains NOT VERIFIED;** full Suzanne
 comparison must be run independently and should reject the new shader if it
 makes image quality or temporal continuity worse.
+
+
+## Correcting the false-positive P0 midpoint diagnostic
+
+The previous P0 image test had a **real measurement defect**: it compared
+raw R/G/B values even when the image alpha was zero. In EEVEE, the invisible
+color values in completely transparent pixels can vary sharply without any
+visible change. This inflated reported discontinuities and was not a valid
+measurement of snapping.
+
+Reanalyzing the actual 192×192 RGBA screenshots from successful run
+[48404180540](https://github.com/Northsw-spec/Simplify/actions/runs/48404180540)
+with premultiplied color and alpha separately produced:
+
+| 0.2° midpoint | Source visible RGBA MAE | ORBIT visible RGBA MAE | Excess |
+|---|---:|---:|---:|
+| North pole | 0.13207 | 0.12228 | 0 |
+| South pole | 0.08776 | 0.09521 | 0.00745 |
+| Azimuth seam | 0.23381 | 0.12941 | 0 |
+| Azimuth bin boundary | 0.16988 | 0.08280 | 0 |
+
+The old north-pole report of excess **4.60077** was substantially caused by
+invisible RGB content. The new shared QA helper includes *premultiplied RGB
+MAE, alpha MAE, peak pixel error and 99.9th percentile pixel error* so
+localized visible artifacts cannot hide behind an image-wide average. These
+four samples do NOT prove all-around P0 acceptance: view tracking and every
+other angle/elevation must still pass continuous human-observed testing.
+
+## True 2-view integrated shader A/B: verified EEVEE
+
+From run [48409484800](https://github.com/Northsw-spec/Simplify/actions/runs/48409484800),
+Suzanne was captured in the actual EEVEE engine at azimuth 310°/320° and
+viewed at 315°, elevation 22.5° with its source mesh hidden. The production
+\`ORBIT\` shader and opt-in \`ORBIT_XYZ\` shader used identical packed real
+capture data. Color MAE improved **2.61485 → 1.73687** (**33.6% lower**)
+with silhouette IoU unchanged at **0.982163**. All CI steps PASSED. This is
+proof of measured quality improvement at ONE between-view pose, **not**
+P0 snap-free 360° acceptance.
+
+A separate signed-distance voxel volume was also tested using the supplied
+AppImage as a possible angle-switch-free architecture. Even with **96³**
+voxels its Suzanne silhouette IoU varied around **0.74–0.88** across 16
+camera directions: too low to replace the current candidate. This was an
+isolated research test, NOT merged into the addon.
+
+To limit unnecessary GitHub Actions costs, the expensive 324-capture
+Suzanne gate is now explicitly invoked with \`[full-p0]\` in a commit
+message (or through a supported workflow_dispatch); fast actual-EEVEE
+smokes and the two-view integrated comparison still run on relevant pushes.
+Do not interpret a green smoke-only run as P0 acceptance.

@@ -20,7 +20,7 @@ from mathutils import Matrix, Vector
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import simplify
-from simplify.quality_metrics import compare_rgba, temporal_residual_mae
+from simplify.quality_metrics import compare_rgba, midpoint_visible_rgba_mae
 
 OUT = ROOT / 'qa_orbit_p0'
 OUT.mkdir(exist_ok=True)
@@ -103,11 +103,6 @@ def rgba_bytes(path):
     finally:
         bpy.data.images.remove(img)
 
-def midpoint_error(a,b,c):
-    # Finite second difference. Unlike a raw frame-to-frame change this
-    # isolates an abrupt angular discontinuity from smooth 0.2-degree motion.
-    return sum(abs(y-((x+z)*.5)) for x,y,z in zip(a,b,c)) / len(b)
-
 simplify.register()
 try:
     render('original')
@@ -134,12 +129,23 @@ try:
     views = {k:compare_rgba(orig[k],actual[k]) for k in poses}
     discontinuities = {}
     for left,mid,right in triplets:
-        natural = midpoint_error(orig[left],orig[mid],orig[right])
-        proxy_value = midpoint_error(actual[left],actual[mid],actual[right])
+        natural = midpoint_visible_rgba_mae(
+            orig[left],orig[mid],orig[right])
+        proxy_value = midpoint_visible_rgba_mae(
+            actual[left],actual[mid],actual[right])
         discontinuities[mid] = {
-            'original_midpoint_mae':natural,
-            'proxy_midpoint_mae':proxy_value,
-            'excess':max(0.0,proxy_value-natural),
+            'original_midpoint_mae':natural['visible_rgba_mae'],
+            'proxy_midpoint_mae':proxy_value['visible_rgba_mae'],
+            'excess':max(0.0,proxy_value['visible_rgba_mae']-
+                        natural['visible_rgba_mae']),
+            'original_premultiplied_rgb_mae':natural['premultiplied_rgb_mae'],
+            'proxy_premultiplied_rgb_mae':proxy_value['premultiplied_rgb_mae'],
+            'original_alpha_mae':natural['alpha_mae'],
+            'proxy_alpha_mae':proxy_value['alpha_mae'],
+            'original_peak_pixel_mae':natural['peak_pixel_rgba_mae'],
+            'proxy_peak_pixel_mae':proxy_value['peak_pixel_rgba_mae'],
+            'original_p999_pixel_mae':natural['p999_pixel_rgba_mae'],
+            'proxy_p999_pixel_mae':proxy_value['p999_pixel_rgba_mae'],
         }
     # This quality gate measures IMAGE fidelity, not P0 orbit acceptance.
     worst_rgb = max(x['rgb_mae'] for x in views.values())
@@ -149,6 +155,7 @@ try:
         'render_engine':'BLENDER_EEVEE',
         'view_metrics':views,
         'angular_midpoint_tests':discontinuities,
+        'temporal_metric':'premultiplied RGB + alpha; invisible RGB ignored; maximum and p99.9 per-pixel errors reported',
         'worst_rgb':worst_rgb,'worst_iou':worst_iou,
         'p1_image_gate':worst_rgb <= 3.0 and worst_iou >= .98,
         'p0_orbit_verified':False,

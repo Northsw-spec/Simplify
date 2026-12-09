@@ -95,6 +95,9 @@ jobs:
             "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
             --python scripts/qa_orbit_xyz_ab_bfa.py
       - name: Focused Suzanne ORBIT, bin/seam/pole geometry and fidelity diagnostics
+        # The 324-capture golden suite takes minutes; run at an explicit
+        # release/P0 gate, not after every small smoke-test or doc edit.
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[full-p0]')
         shell: bash
         run: |
           set -euo pipefail
