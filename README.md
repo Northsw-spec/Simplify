@@ -348,3 +348,23 @@ limits, pending architecture fixes and sources:
 
 **EEVEE first, Cycles later.** PR #1 remains Draft. A green CI is **not**
 proof that Suzanne or any complex mesh is reconstructed correctly.
+
+
+## v0.3.13 – capture lighting and color management from the source scene
+
+The EEVEE capture scene now **reuses visible original light objects and the
+original scene's display/view transform, Look, exposure and gamma**. It does
+not construct synthetic Key/Fill lighting. Lights are temporarily linked into
+an isolated capture scene without mutating their transforms or intensities;
+source objects are not deleted or changed. If the scene has no active lamps,
+the capture scene invents none. Atlas format, alpha, depth samples, node graph
+and per-frame EEVEE GPU costs are unchanged.
+
+Five-angle Suzanne Single Plane 32+3 + 2 multiview + depth interval test in the
+supplied Bforartists AppImage (software EGL) found RGB MAE decreased in each
+angle versus the earlier local version: front 2.883→2.146, 35° 3.720→3.426,
+45° 3.743→3.057, 55° 3.438→2.588, side 2.817→1.432 (0–255). Silhouette
+IoU **did not change**, and the Suzanne quality gate still **fails**. Legacy
+Baseline remains geometrically broken (three crossing cards); RGB improved
+side-on but worsened slightly front-on. No claim of production readiness.
+See [docs/SCENE_LIGHT_CAPTURE.md](docs/SCENE_LIGHT_CAPTURE.md).

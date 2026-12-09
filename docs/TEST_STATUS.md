@@ -400,3 +400,30 @@ See docs/THIN_FEATURE_PREFLIGHT.md for formulas and measured results.
   visual release quality, Cycles production support or hardware GPU timing.
 - The Suzanne QA script *must not be claimed to pass*. It exits nonzero
   after writing diagnostic PNGs and JSON, until the visual faults are fixed.
+
+
+## v0.3.13 scene-faithful EEVEE beauty capture (2026-12-09)
+
+- **PASS 88/88** local pure-Python tests (unchanged existing suite).
+- **PASS** Bforartists 3.5.1 AppImage software-EGL: isolated capture scene
+  inherits source-scene view transform/Look/exposure/gamma and links existing
+  lamp objects without changing transform/intensity/color; both source and
+  lamp remain in original scene after capture and the temporary scene is
+  removed. No synthetic lamps in a scene with all lamps disabled.
+- **PASS** six-face Suzanne capture via `capture_sources` at 32×32,
+  8 samples; two-source High 32+3 quality smoke/Restore passed locally.
+- **PASS local EEVEE A/B five angles** with High 32+3 + 2 multiview + 2-layer
+  interval: Suzanne white-composited RGB MAE front 2.883→2.146,
+  35° 3.720→3.426, 45° 3.743→3.057, 55° 3.438→2.588,
+  side 2.817→1.432. **Silhouette IoU unchanged** and still unacceptable
+  (minimum ≈0.934); this is a color/capture improvement, not a geometric fix.
+- **Baseline A/B partial:** at front 11.490→11.860 (REGRESSION), at 45°
+  9.365→9.157, side 8.912→7.236. Crossed-card geometry remains unacceptable.
+- **REJECTED local experiments (not pushed):** unweighted three-view color
+  mixing worsened RGB and depth-visibility-weighted mixing dropped silhouette
+  IoU ≈0.934→0.886. Do not equate smooth blends with correct surfaces.
+- **NOT MEASURED:** hardware GPU, fully shadowed scenes, cycles, animated lights
+  and multi-object interreflection; beauty captures are frozen lighting.
+- **QUALITY BLOCKER** Suzanne camera orbit remains red. The exact GitHub
+  commit is covered by CI and separately targeted runtime smoke where stated,
+  not an independent full GitHub-SHA EEVEE image suite.
