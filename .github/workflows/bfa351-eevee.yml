@@ -7,6 +7,9 @@ on:
       - .github/workflows/bfa351-eevee.yml
       - scripts/smoke_virtual_bfa.py
       - scripts/qa_suzanne_eevee_bfa.py
+      - simplify/orbit.py
+      - simplify/operators.py
+      - simplify/ui.py
       - simplify/virtual_planes_nodes.py
       - simplify/volumetric.py
       - simplify/capture.py

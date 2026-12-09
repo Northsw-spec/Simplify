@@ -392,7 +392,11 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
         anchor.hide_render = True
         anchor.hide_set(True)
 
-        if projection_method == 'VIRTUAL3':
+        if projection_method == 'ORBIT':
+            from .orbit import make_orbit_material
+            material = make_orbit_material(
+                image, center, rotation, source_index, source_count, resolution)
+        elif projection_method == 'VIRTUAL3':
             from .virtual_planes_nodes import make_virtual_planes_material
             material = make_virtual_planes_material(
                 image, anchor, rotation, source_index, source_count, resolution)
@@ -406,6 +410,14 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
         mesh.from_pydata([(-1, -1, 0), (1, -1, 0),
                           (1, 1, 0), (-1, 1, 0)], [], [(0, 1, 2, 3)])
         mesh.materials.append(material)
+        if projection_method == 'ORBIT':
+            uv_layer = mesh.uv_layers.new(name='Simplify Orbit Card')
+            for polygon in mesh.polygons:
+                for loop_idx in polygon.loop_indices:
+                    vertex_idx = mesh.loops[loop_idx].vertex_index
+                    co = mesh.vertices[vertex_idx].co
+                    uv_layer.data[loop_idx].uv = ((co.x + 1.0) * .5,
+                                                   (co.y + 1.0) * .5)
         proxy = bpy.data.objects.new('Simplify_' + source.name, mesh)
         source_collection.objects.link(proxy)
         proxy.matrix_world = matrix @ uniform
@@ -416,8 +428,9 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
         track.up_axis = 'UP_Y'
         proxy['simplify_anchor'] = anchor.name
         proxy['simplify_source'] = source.name
-        proxy['simplify_kind'] = ('SINGLE_VIRTUAL3_POC' if projection_method == 'VIRTUAL3'
-                                  else 'SINGLE_RAYBOX_POC')
+        proxy['simplify_kind'] = ('SINGLE_ORBIT_POC' if projection_method == 'ORBIT'
+                                  else ('SINGLE_VIRTUAL3_POC' if projection_method == 'VIRTUAL3'
+                                        else 'SINGLE_RAYBOX_POC'))
         proxy['simplify_projection_method'] = projection_method
         proxy['simplify_depth_steps'] = depth_steps if projection_method == 'DEPTH_MARCH' else 0
         proxy['simplify_refine_steps'] = refine_steps if projection_method == 'DEPTH_MARCH' else 0

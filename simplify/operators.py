@@ -13,6 +13,7 @@ from .quality import resolve_depth_steps, validate_refinement_steps
 from .capture import capture_sources
 from .geometry import make_material, make_proxy
 from .volumetric import make_volumetric_proxy
+from .orbit import capture_orbit_sources
 from .identity import match_source, unique_source_id, SOURCE_UID
 
 MAX_SOURCES = 8
@@ -119,8 +120,9 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
             self.report({'ERROR'}, 'Unhide source objects for rendering before generating')
             return {'CANCELLED'}
         settings = context.scene.simplify_settings
-        single = settings.geometry_mode in {'SINGLE', 'VIRTUAL3'}
+        single = settings.geometry_mode in {'SINGLE', 'VIRTUAL3', 'ORBIT'}
         virtual3 = settings.geometry_mode == 'VIRTUAL3'
+        orbit = settings.geometry_mode == 'ORBIT'
         if single and context.scene.camera is None:
             self.report({'ERROR'}, 'Single plane requires an active scene camera')
             return {'CANCELLED'}
@@ -139,10 +141,12 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
         material = None
         proxies = []
         try:
-            tiles, frames = capture_sources(context, sources, resolution,
-                                            settings.render_samples)
+            tiles, frames = (capture_orbit_sources if orbit else capture_sources)(
+                context, sources, resolution, settings.render_samples)
             image = make_atlas(tiles, resolution)
-            if single and virtual3:
+            if single and orbit:
+                projection_methods = ['ORBIT'] * len(sources)
+            elif single and virtual3:
                 # The minimal shader uses only the beauty atlas, not depth or
                 # heavyweight preflight. Existing depth modes remain opt-in.
                 projection_methods = ['VIRTUAL3'] * len(sources)

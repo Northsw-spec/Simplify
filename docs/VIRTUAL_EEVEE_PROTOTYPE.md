@@ -88,3 +88,20 @@ color fusion. It still uses ONE physical billboard mesh and ONE packed
 beauty atlas. There are THREE texture nodes; do not claim one fetch.
 No depth-aware occlusion, ghost suppression or exact Murphy replication
 is claimed. Suzanne real EEVEE quality gate remains authoritative.
+
+## Alternative research path: ORBIT (not Murphy)
+
+The real Bforartists 3.5.1 experiment on CENTER_BLEND_1 still failed:
+worst Suzanne silhouette IoU 0.697 vs SINGLE_HIGH 0.931, caused by
+double-exposed facial features at oblique angles. Do not silently use it
+as a working default.
+
+A separate, opt-in `ORBIT` candidate captures 24 azimuths x 6
+elevations (144 directions) into ONE packed RGBA atlas per source. It
+uses a single physical camera-tracked card and one atlas Image Texture.
+A constant camera-to-source-center direction selects a single closest
+tile for all pixels, avoiding both cubical walls and overlapping cards.
+Unlike Murphy's technique, this increases capture count and storage,
+and may show discrete frame popping, parallax error, and perspective
+differences. Its result must be evaluated using actual Suzanne images;
+not assumed to pass merely because it renders.

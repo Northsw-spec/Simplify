@@ -103,6 +103,7 @@ try:
     render_suite('original')
     sets = (
         ('virtual3','VIRTUAL3',0,False),
+        ('orbit','ORBIT',0,False),
         ('baseline','TRIPLANAR',0,False),
         ('single_default','SINGLE',0,False),
         ('single_high','SINGLE',2,True),
@@ -123,11 +124,11 @@ try:
         settings.use_layered_visibility = guard
         settings.warn_thin_features = False
         assert bpy.ops.simplify.generate() == {'FINISHED'}
-        if mode == 'VIRTUAL3':
+        if mode in {'VIRTUAL3', 'ORBIT'}:
             proxy = bpy.context.view_layer.objects.active
-            assert proxy.get('simplify_projection_method') == 'VIRTUAL3'
+            assert proxy.get('simplify_projection_method') == mode
             assert len([n for n in proxy.active_material.node_tree.nodes
-                        if n.type == 'TEX_IMAGE']) == 3
+                        if n.type == 'TEX_IMAGE']) == (3 if mode == 'VIRTUAL3' else 1)
         render_suite(kind)
         assert bpy.ops.simplify.restore() == {'FINISHED'}
     report = {}
@@ -162,9 +163,9 @@ try:
               'worst_iou',round(report[kind]['worst_iou'],3),
               'worst_temporal_residual',round(report[kind]['worst_temporal_residual'],3),
               flush=True)
-    if not quality_gate['virtual3']:
-        # Only VIRTUAL3 is a new candidate. Existing failing baselines
-        # remain fully reported but do not force this gate to fail.
-        raise AssertionError('VIRTUAL3 Suzanne EEVEE QUALITY GATE FAILED; inspect qa_suzanne_eevee/metrics.json')
+    if not quality_gate['orbit']:
+        # Legacy modes and the rejected VIRTUAL3 remain visible comparison
+        # controls; the newly proposed ORBIT candidate is gated strictly.
+        raise AssertionError('ORBIT Suzanne EEVEE QUALITY GATE FAILED; inspect qa_suzanne_eevee/metrics.json')
 finally:
     simplify.unregister()
