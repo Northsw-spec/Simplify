@@ -2,6 +2,8 @@
 
 **Status: v0.3.0 EXPERIMENTAL, verified only on limited Bforartists AppImage fixtures. NOT feature-complete, production-ready, or identical to the original Imposter Cards.**
 
+**BLOCKING (2026-12-09): BOTH current rendering modes fail realistic Suzanne tests.** User screenshots demonstrate an elongated head, snapping during orbit and intersecting cards. Current Single Plane uses a heavy independent ray-march algorithm, NOT the virtual-plane/vector-ordering approach actually demonstrated in BCON26. Do not treat successful Python tests, AppImage installation or green GitHub Actions as proof of acceptable EEVEE visual quality. The new source-based architecture analysis, strict source/inference separation, and independent analytic ray/virtual-plane reference are in [docs/BCON26_SOURCE_AUDIT.md](docs/BCON26_SOURCE_AUDIT.md). This is an architecture correction, not yet a rendering fix.
+
 Simplify generates six orthographic Eevee captures per source object and packs them into one shared RGBA atlas. Two **experimental** impostor variants are available:
 
 | Mode | Geometry | Shader | Expected limitations |
