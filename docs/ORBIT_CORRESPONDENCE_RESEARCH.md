@@ -245,3 +245,58 @@ tested in the shared CI two-view test with exact source/candidate images,
 and the synthetic 23-pose envelope smoke checks alpha coverage and color
 continuity near azimuth seams and both poles. Full 360 free viewport remains
 a BLOCKING unresolved P0 gate.
+
+## Local real-capture 360-degree Suzanne orbit scan — 2026-12-09
+
+An independent full-ring diagnostic was run against the user's uploaded
+Bforartists 3.5.1 AppImage, using the current production
+`ORBIT_XYZ_ENVELOPE` material and its STATIC 6-face raster shell.
+
+Test fixture: original Suzanne mesh with two area lights; active 55 mm
+perspective camera, radius 6.462 Blender units, fixed elevation +22.5°.
+36 genuine color captures spaced at 10° (one full azimuth ring) plus
+36 corresponding first-hit XYZ tiles, both baked at **32x32 px**.
+These were placed at the normal ring-5 indices in the 36x9 atlas and
+other slots supplied unused placeholders; the display used the original
+source-hidden XYZ envelope at 64x64 px (4 EEVEE samples).
+26 original/proxy matched camera frames, including 9.8/10/10.2°,
+179.8/180/180.2°, and 359.8/360/360.2°, were compared.
+
+**Results across the 26 matched views:**
+
+- Worst silhouette IoU **0.929363** (at 260°); mean IoU **0.945833**.
+- Worst white-composite RGB MAE **5.453387** (at 100°); mean **4.306833**.
+- Quality is far below the 0.980 IoU / 3.0 RGB acceptance thresholds
+  at this deliberately low capture resolution. This cannot be
+  called a visually faithful general-purpose Suzanne impostor.
+- The 6-face XYZ envelope remained stationary throughout the test.
+
+Visible alpha-premultiplied RGBA *second-difference* temporal probes:
+
+| Azimuth transition | Original midpoint MAE | XYZ-envelope midpoint MAE | Excess |
+|---|---:|---:|---:|
+| 9.8 / 10.0 / 10.2 | 0.143536 | 0.087349 | 0.000000 |
+| 179.8 / 180.0 / 180.2 | 0.163400 | 0.070106 | 0.000000 |
+| 359.8 / 360.0 / 360.2 | 0.136435 | 0.085157 | 0.000000 |
+
+No visible excess temporal error was measured at these three
+transitions. **This does not prove P0**: the sample count is sparse,
+blurry images can score artificially well in such a metric, and
+free viewport navigation, arbitrary camera roll, close-up distance
+and pole transition behavior with genuine source imagery remain
+unverified. A higher-resolution repeat is needed for appearance QA;
+the previous 128 px two-view result must not be conflated with this
+32 px full-ring scan.
+
+**Practical controls added to UI in commit 708dfca2:**
+selectable 32 / 64 px orbit previews, clear 254-distinct-render cost
+notice, an explicit disabled Generate button for XYZ modes when the
+chosen resolution exceeds 128 px, and correct static-envelope labels
+(a virtual plane, not a physical camera-following card).
+
+**EEVEE transparency limitation:** Blender 3.6's documented Alpha Blend
+behavior does not guarantee per-fragment triangle depth ordering:
+https://docs.blender.org/manual/en/3.6/render/eevee/materials/settings.html
+Even with front-face culling, the static shell's interaction with
+other scene geometry needs separate tests before shipping. This is
+not an excuse to mark P0 motion as complete.
