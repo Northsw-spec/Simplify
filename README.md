@@ -182,3 +182,22 @@ Four 360x360 EEVEE RGBA sphere renders matched the previous local graph
 **pixel-for-pixel**. This is graph equivalence, not proof of good PBR or
 correct multiview occlusion, and not a hardware GPU speedup benchmark.
 Research, formulas and limits: [docs/EEVEE_FIRST_ARCHITECTURE.md](docs/EEVEE_FIRST_ARCHITECTURE.md).
+
+
+## v0.3.6: Optional 3-view depth consistency (EEVEE only)
+
+The new **Experimental 3-View Correction** control is **OFF by default**.
+When enabled (1–4 bounded iterations), the single-plane DEPTH_MARCH shader
+checks its first ray hit against camera-facing orthographic X/Y/Z depth
+fields and iteratively moves the candidate inward. High 32+3 plus two
+iterations uses **43 Image Texture nodes** (previously 37) and approximately
+**1,270 total shader nodes** in the tested scene. No full second ray march
+is performed; affine atlas coefficients remain shared.
+
+Four-view Bforartists EEVEE tests of a six-color rotated ellipsoid show a
+small RGB error reduction in all tested angles, but **the silhouette remains
+visibly incorrect**. This is a research path, not a fully reliable multi-
+layer or multi-view surface reconstruction, nor an implemented PBR solution.
+The baseline rendering (feature disabled) is unchanged, and saved .blend
+files still render without Simplify enabled. See
+[docs/MULTIVIEW_EXPERIMENT.md](docs/MULTIVIEW_EXPERIMENT.md).

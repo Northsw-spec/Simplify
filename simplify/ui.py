@@ -43,6 +43,11 @@ class SIMPLIFY_PG_settings(bpy.types.PropertyGroup):
         description='Bisection samples after first ray/depth hit; 0 disables, 3 is default',
         default=3, min=0, max=8,
     )
+    multiview_steps: IntProperty(
+        name='Experimental 3-View Correction',
+        description='Check orthographic XYZ depth consistency after primary ray hit; 0 disables',
+        default=0, min=0, max=4,
+    )
     depth_steps: IntProperty(
         name='Custom Depth Steps',
         description='4-128 march intervals; larger values use more shader resources',
@@ -73,6 +78,7 @@ class SIMPLIFY_PT_main(bpy.types.Panel):
             steps = resolve_depth_steps(settings.depth_quality, settings.depth_steps)
             from .quality import estimated_total_texture_nodes
             column.prop(settings, 'depth_refine_steps')
+            column.prop(settings, 'multiview_steps')
             column.label(text='%d texture nodes for DEPTH_MARCH' %
                          estimated_total_texture_nodes(steps, settings.depth_refine_steps))
             if steps >= 64:

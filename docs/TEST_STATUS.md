@@ -203,3 +203,25 @@ software EGL. The branch's **new code requires its own CI check** after push.
   true albedo/normal/PBR, Cycles. EEVEE must be completed first.
 - **Exact in-GitHub commit** not separately executed in Bforartists by CI;
   the above results are from the locally tested implementation.
+
+
+## v0.3.6 local EEVEE multi-view consistency experiment (2026-12-09)
+
+- **PASS 43/43** pure-Python unit tests after adding 5 orthographic
+  projection/depth-correction cases.
+- **PASS local EEVEE Bforartists AppImage:** High 32+3 two-source smoke,
+  one RAYBOX and one multi-view depth asset, packed atlases and Restore;
+  **43 Image Texture nodes, 1270 total shader nodes** in depth material.
+- **PASS legacy default regression:** multiview OFF yielded pixel-identical
+  EEVEE results against the previous 0.3.5 sphere renders.
+- **PASS .blend persistence:** reopened without add-on, 0 max/mean RGBA
+  pixel difference in the saved camera view.
+- **PARTIAL:** four-view sphere RGB MAE improved 2.7511→2.5380,
+  5.4553→5.0734, 2.6917→2.6082, 3.8967→3.8320. Alpha-mask IoU
+  remains only 0.7849, 0.7178, 0.8394, 0.8474. Ghost contours and
+  color differences remain plainly visible: **NOT release-quality**.
+- **NOT RUN:** hardware GPU compile/frame/VRAM benchmarks, complex
+  transparent/concave/open meshes, true multilayer occlusion, PBR.
+
+This is local test evidence; the GitHub commit's CI is separate. Mode OFF
+by default. See docs/MULTIVIEW_EXPERIMENT.md.

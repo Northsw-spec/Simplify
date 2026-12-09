@@ -51,3 +51,17 @@ multi-depth and multi-view visibility as a future solution; these are
 - Blender 3.5, EEVEE Supported Nodes: https://docs.blender.org/manual/en/3.5/render/eevee/materials/nodes_support.html
 
 Stay in PR #1 (Draft); no merge to main.
+
+
+## v0.3.6 research: view-consistent first-surface correction
+
+An optional bounded post-pass compares the candidate depth hit against
+three source-facing orthographic depth fields. Math:
+`z_i(t)=0.5-s_i(p_i+t*d_i)` and
+`delta_i=max(0,D_i(u_i,v_i)-z_i(t)-epsilon)/(-s_i*d_i)` for usable axes.
+The largest positive correction moves the candidate deeper into the cube.
+Affine UV coefficients are shared, adding three texture nodes/iteration
+and **no second full ray march**. Local sphere tests show modest fidelity
+improvement but remaining severe silhouette/color artifacts; this is not
+layered depth fusion. **EEVEE acceptance remains ahead of Cycles**.
+See [MULTIVIEW_EXPERIMENT.md](MULTIVIEW_EXPERIMENT.md).

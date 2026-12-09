@@ -18,6 +18,7 @@ from mathutils import Matrix, Vector
 
 from .layout import atlas_grid
 from .shader_math import MathGraph
+from .multiview_nodes import correct_multiview_depth
 
 
 def _matmul(a, b):
@@ -38,7 +39,7 @@ def _voperation(nodes, links, operation, a, b=None):
 
 
 def make_volumetric_material(image, depth_image, anchor, source_rotation, source_index,
-                             source_count, resolution, projection_method, depth_steps, refine_steps=0):
+                             source_count, resolution, projection_method, depth_steps, refine_steps=0, fusion_steps=0):
     """Produce six-face virtual box intersection and single color/alpha lookup.
 
     P := source-frame fragment position (Object from anchor); incoming :=
@@ -309,6 +310,15 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
                     high_t=new_high
                 first_t=high_t
 
+            # Opt-in multi-view first-surface consistency check. Default=0
+            # preserves the preexisting dominant-view rendering exactly.
+            if fusion_steps:
+                first_t, _added_textures = correct_multiview_depth(
+                    nodes, links, f, mul_add,
+                    tuple(p.outputs[axis] for axis in 'XYZ'),
+                    tuple(d.outputs[axis] for axis in 'XYZ'),
+                    (nx, ny, nz), depth_image, source_index,
+                    source_count, resolution, first_t, leave, fusion_steps)
             uu,vv=projected_uv(first_t)
             valid=f('MULTIPLY',valid,seen)
             image_node=nodes.new('ShaderNodeTexImage')
@@ -335,6 +345,7 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
         links.new(mixed.outputs[0], output.inputs['Surface'])
         material['simplify_affine_depth'] = projection_method == 'DEPTH_MARCH'
         material['simplify_shared_math_expressions'] = math_graph.cache_hits
+        material['simplify_multiview_steps'] = fusion_steps if projection_method == 'DEPTH_MARCH' else 0
         material['simplify_mode'] = 'SINGLE_RAYBOX_POC'
         material['simplify_projection_method'] = projection_method
         material['simplify_depth_steps'] = depth_steps if projection_method == 'DEPTH_MARCH' else 0
@@ -346,7 +357,7 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
 
 
 def make_volumetric_proxy(source, frame, image, depth_image, source_index, source_count,
-                          resolution, camera, projection_method, depth_steps, refine_steps=0):
+                          resolution, camera, projection_method, depth_steps, refine_steps=0, fusion_steps=0):
     """Return a camera-facing single quad with independent capture-frame empty."""
     center, side, rotation = frame
     matrix = Matrix.Translation(center) @ rotation.to_matrix().to_4x4()
@@ -367,7 +378,7 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
 
         material = make_volumetric_material(image, depth_image, anchor, rotation,
                                             source_index, source_count, resolution,
-                                            projection_method, depth_steps, refine_steps)
+                                            projection_method, depth_steps, refine_steps, fusion_steps)
         mesh = bpy.data.meshes.new('Simplify_SinglePlane_' + source.name)
         # Full side >= sqrt(3)*cuboid width so all corner rays may intersect.
         mesh.from_pydata([(-1, -1, 0), (1, -1, 0),
@@ -387,7 +398,8 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
         proxy['simplify_projection_method'] = projection_method
         proxy['simplify_depth_steps'] = depth_steps if projection_method == 'DEPTH_MARCH' else 0
         proxy['simplify_refine_steps'] = refine_steps if projection_method == 'DEPTH_MARCH' else 0
-        proxy['simplify_version'] = '0.3.2'
+        proxy['simplify_multiview_steps'] = fusion_steps if projection_method == 'DEPTH_MARCH' else 0
+        proxy['simplify_version'] = '0.3.6'
         return proxy
     except Exception:
         if proxy is not None:

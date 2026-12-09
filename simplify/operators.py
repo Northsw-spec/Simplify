@@ -153,7 +153,7 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
                                                   index, len(sources), resolution,
                                                   context.scene.camera,
                                                   projection_methods[index],
-                                                  depth_steps, depth_refine_steps)
+                                                  depth_steps, depth_refine_steps, settings.multiview_steps)
                 else:
                     proxy = make_proxy(source, frames[index], material,
                                        index, len(sources), resolution)
