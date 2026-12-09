@@ -64,6 +64,10 @@ assert position_image.packed_file is not None
 assert color_image.packed_file is not None
 simplify.register()
 try:
+    available_resolutions = {
+        item.identifier for item in scene.simplify_settings.bl_rna
+            .properties['tile_resolution'].enum_items}
+    assert {'32','64','128'}.issubset(available_resolutions)
     proxy=make_volumetric_proxy(source,(center,side,rotation),color_image,
                                 position_image,0,1,resolution,cam,
                                 'ORBIT_XYZ',16)

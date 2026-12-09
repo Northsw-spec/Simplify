@@ -7,7 +7,7 @@ from bpy.props import BoolProperty, EnumProperty, IntProperty
 class SIMPLIFY_PG_settings(bpy.types.PropertyGroup):
     geometry_mode: EnumProperty(
         name='Geometry / Shader',
-        description='ORBIT P0 experiment: one physical card, polar views and camera/viewport tracking; other modes are legacy',
+        description='EEVEE-first experiments: static envelope for timer-free orbit, XYZ for depth-aware reprojection; P0 not yet verified',
         items=[('VIRTUAL3', 'Virtual 3-plane (research)', 'Three alpha-weighted six-view projections; fails visual orbit acceptance'),
                ('ORBIT', 'Orbit P0: one card (experimental)', 'One front-facing physical card, 324 directional captures including exact poles; 4-neighbor roll-aware reprojection; snapping NOT VERIFIED'),
                ('ORBIT_XYZ', 'Orbit XYZ (experimental)', 'Experimental 3D first-hit capture, 128px only; one billboard with continuous fallback; P0 NOT VERIFIED'),
@@ -19,15 +19,17 @@ class SIMPLIFY_PG_settings(bpy.types.PropertyGroup):
     )
     tile_resolution: EnumProperty(
         name='Tile Resolution',
-        description='Pixels per source-view; six views per object',
-        items=[('128', '128 px', 'Fast preview'),
+        description='Per captured view: 6 legacy views or 324 orbit atlas slots (254 distinct renders)',
+        items=[('32', '32 px', 'Very fast orbit motion diagnostic; visibly blurry'),
+               ('64', '64 px', 'Orbit continuity preview; reduced fidelity'),
+               ('128', '128 px', 'XYZ orbit maximum; moderately expensive'),
                ('256', '256 px', 'Balanced'),
                ('512', '512 px', 'Higher texture quality')],
         default='256',
     )
     render_samples: IntProperty(
         name='Eevee Samples',
-        description='Samples used for each orthographic capture',
+        description='Samples per EEVEE capture; orbit captures 254 distinct viewpoints',
         default=64, min=8, max=512,
     )
     depth_quality: EnumProperty(
@@ -95,6 +97,14 @@ class SIMPLIFY_PT_main(bpy.types.Panel):
         column.prop(settings, 'geometry_mode')
         column.prop(settings, 'tile_resolution')
         column.prop(settings, 'render_samples')
+        xyz_mode = settings.geometry_mode in {'ORBIT_XYZ', 'ORBIT_XYZ_ENVELOPE'}
+        orbit_mode = settings.geometry_mode in {
+            'ORBIT', 'ORBIT_XYZ', 'ORBIT_ENVELOPE', 'ORBIT_XYZ_ENVELOPE'}
+        invalid_xyz_resolution = xyz_mode and int(settings.tile_resolution) > 128
+        if orbit_mode:
+            column.label(text='254 distinct EEVEE captures; 324 atlas slots', icon='INFO')
+        if invalid_xyz_resolution:
+            column.label(text='XYZ: select 32, 64 or 128 px before Generate', icon='ERROR')
         if settings.geometry_mode == 'SINGLE':
             from .quality import resolve_depth_steps
             column.prop(settings, 'depth_quality')
@@ -119,7 +129,9 @@ class SIMPLIFY_PT_main(bpy.types.Panel):
             if steps >= 64:
                 column.label(text='High shader/GPU cost: experimental', icon='ERROR')
         column.separator()
-        column.operator('simplify.generate', icon='RENDER_RESULT')
+        generate_row = column.row()
+        generate_row.enabled = not invalid_xyz_resolution
+        generate_row.operator('simplify.generate', icon='RENDER_RESULT')
         column.operator('simplify.join', icon='AUTOMERGE_ON')
         column.operator('simplify.restore', icon='LOOP_BACK')
         layout.separator()
@@ -130,14 +142,16 @@ class SIMPLIFY_PT_main(bpy.types.Panel):
         elif settings.geometry_mode in {'ORBIT','ORBIT_XYZ',
                                         'ORBIT_ENVELOPE','ORBIT_XYZ_ENVELOPE'}:
             layout.label(text='P0: SNAP-FREE ORBIT NOT VERIFIED', icon='ERROR')
-            layout.label(text='1 front-facing card, not 3 crossed cards', icon='INFO')
-            layout.label(text='Tracking: active viewport or scene camera', icon='INFO')
             if settings.geometry_mode in {'ORBIT_ENVELOPE','ORBIT_XYZ_ENVELOPE'}:
-                layout.label(text='Static envelope: 6 faces, NO TRACK_TO', icon='INFO')
-                layout.label(text='Per-pixel camera ray instead of timer', icon='INFO')
+                layout.label(text='One VIRTUAL camera-facing plane', icon='INFO')
+                layout.label(text='Static 6-face raster shell; no visible card edge', icon='INFO')
+                layout.label(text='No TRACK_TO or 60 Hz viewport timer', icon='INFO')
+            else:
+                layout.label(text='One physical camera-facing card', icon='INFO')
+                layout.label(text='Timer/msgbus tracking; edge risk on fast orbit', icon='ERROR')
                 layout.label(text='P0: full-view orbit NOT VERIFIED', icon='ERROR')
             if settings.geometry_mode in {'ORBIT_XYZ','ORBIT_XYZ_ENVELOPE'}:
-                layout.label(text='XYZ bake: 128px required, costly', icon='ERROR')
+                layout.label(text='XYZ tiles: 32-128px allowed; bake costly', icon='ERROR')
                 layout.label(text='P0: correspondence STILL UNVERIFIED', icon='ERROR')
             else:
                 layout.label(text='Pole/reprojection experiment; image QA pending', icon='ERROR')

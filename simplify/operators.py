@@ -135,7 +135,7 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
         resolution = int(settings.tile_resolution)
         if orbit:
             if xyz_orbit and resolution > 128:
-                self.report({'ERROR'}, 'Experimental XYZ orbit requires 128 px tiles')
+                self.report({'ERROR'}, 'XYZ orbit supports at most 128 px tiles; select 32/64/128')
                 return {'CANCELLED'}
             if len(sources) != 1:
                 self.report({'ERROR'}, 'Research orbit mode currently supports one source at a time')
