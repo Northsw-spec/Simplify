@@ -114,3 +114,22 @@ RGB mean absolute error against original, scale 0–255 (lower is better):
 partial improvement, not a production-ready solution. The shader still has
 silhouette/color artifacts; full face fusion and accurate PBR are not
 implemented. No GPU hardware performance measurement has been conducted.
+
+
+### Additional 0.3.2 integration checks and Ultra resource limit
+
+- **PASS**: locally rebuilt v0.3.2 ZIP installs, enables and disables in the
+  user-provided Bforartists AppImage. The refinement setting is present.
+- **PASS**: re-opening the single-plane saved .blend with add-on disabled
+  renders **RGBA max pixel difference 0**, mean difference 0, compared with
+  the pre-save image. Both packed atlas images remain referenced.
+- **PASS**: zero-refinement (8 coarse steps) legacy two-source smoke still
+  restores original objects and deletes owned atlases.
+- **INCOMPLETE / TIMEOUT**: a 64-step + 3-refinement four-view EEVEE visual
+  run on software EGL reached the test-time limit before producing its first
+  proxy render, although all four original reference views and six source
+  capture views were generated. No visual result, GPU performance claim, or
+  functional PASS can be inferred for Ultra. Treat as a measured *software
+  execution/compilation risk*, not proof that Ultra is broken on real GPUs.
+  Do not repeat this expensive check on every commit; use a time-bounded
+  dedicated GPU profiling run when suitable hardware is available.

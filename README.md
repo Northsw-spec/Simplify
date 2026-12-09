@@ -122,3 +122,12 @@ texture node for each refinement step; High (32) + 3 uses 37 texture nodes
 still use one image node. The correction avoids fractional-alpha weighting of
 unrelated ray distances, but remains an experimental accuracy measure, not
 full multiview reconstruction. Compare render output across camera angles.
+
+
+**Additional v0.3.2 runtime checks:** The local installation ZIP passed
+install/enable/disable in the supplied Bforartists AppImage, and the saved
+single-plane .blend rendered with **zero RGBA pixel differences** after
+reopening without the add-on. The legacy 8-step, zero-refinement path also
+passed its two-source cleanup test. Attempting an Ultra (64+3) visual test
+on software EGL timed out before any proxy render; Ultra is **NOT VERIFIED**.
+No conclusions about hardware GPU frame rate follow from this software test.
