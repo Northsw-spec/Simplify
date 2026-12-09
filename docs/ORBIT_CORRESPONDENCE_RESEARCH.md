@@ -141,3 +141,73 @@ Suzanne gate is now explicitly invoked with \`[full-p0]\` in a commit
 message (or through a supported workflow_dispatch); fast actual-EEVEE
 smokes and the two-view integrated comparison still run on relevant pushes.
 Do not interpret a green smoke-only run as P0 acceptance.
+
+## Web research and static ray-envelope breakthrough (2026-12-09)
+
+External references reviewed:
+
+- Blender 3.5 Python Message Bus: https://docs.blender.org/api/3.5/bpy.msgbus.html
+- Viewport Sync Pro technical explanation of navigation polling: https://github.com/Pranav-Game-Dev/Viewport-Sync-Pro
+- NVIDIA GPU Gems 3, Chapter 21, True Impostors: https://developer.nvidia.com/gpugems/gpugems3/part-iv-image-effects/chapter-21-true-impostors
+- Shaderbits Octahedral Impostors, polar/ghosting discussion: https://shaderbits.com/blog/octahedral-impostors/
+
+Blender's message bus does NOT guarantee notification of modal RegionView3D
+navigation; even a 60 Hz timer cannot prove the one physical card is
+oriented before every viewport redraw. The new independently selectable
+`ORBIT_ENVELOPE` and `ORBIT_XYZ_ENVELOPE` therefore eliminate the need for
+CPU billboard rotation: a static, closed 12-triangle rasterization shell
+is used only to shade view rays, and all its front-facing fragments
+map to the SAME virtual camera-facing image plane through source center.
+These are NOT six separate impostor cards and NOT a cube-face atlas.
+The shell can be stationary in world space and still use all 324 actual
+color/XYZ captures through the original view-dependent shader.
+
+Projection for world surface fragment P, incoming eye ray I, camera
+back-axis N and source center O:
+
+    Q = P - dot(P-O,N) / dot(I,N) * I
+
+The intersection is independent of which depth/face of the shell was hit.
+The denominator must KEEP ITS SIGN. A first integrated EEVEE smoke test
+failed because the graph used MAXIMUM(positive epsilon, denominator).
+On the actual BFA shader, denominator may validly be negative; the clamp
+sent Q outside the atlas and rendered a completely transparent scene.
+This was reproduced locally with the exact packaged add-on, isolated
+to the final alpha and ray-plane math, fixed in commit df08bf79, and
+retested against the user's uploaded BFA AppImage.
+
+Independent AppImage evidence:
+
+- The standalone static-envelope prototype using a single exactly
+  matching Suzanne image produced silhouette IoU 0.997391 and RGB MAE
+  0.882 vs the source at the matching camera position.
+- Moving the same static-shell prototype through 11 perspectives
+  including exact +/-90 degree poles without changing its transform
+  gave cross-view silhouette IoU 0.99981 to 1.00000 (one reused image).
+- After signed-ray fix, the actual packaged ORBIT_ENVELOPE material
+  rendered 14 directions (including poles, seams and obliques) with
+  the **same 3352/4096 alpha-covered pixels** and **alpha-mask IoU
+  1.00000 between ALL tested poses**, with synthetic 324-view direction
+  colors changing continuously. No object rotation or view tracker.
+- The same tests used a static source-hidden Suzanne and synthetic
+  atlas colors. They prove envelope projection and coverage stability,
+  NOT 360-degree silhouette correctness of Suzanne's actual baked views.
+
+Real-engine regression tests added:
+
+- `scripts/smoke_orbit_envelope_bfa.py`: tests ORBIT_ENVELOPE and
+  ORBIT_XYZ_ENVELOPE at 14 view directions in Bforartists EEVEE,
+  with full-screen alpha coverage comparison, source-hidden bake,
+  no constraints and unchanged object transform.
+- `scripts/qa_orbit_xyz_ab_bfa.py`: four-way A/B using Suzanne's real
+  310/320-degree captures at 315 degrees and 22.5-degree elevation.
+- `tests/test_static_envelope_math.py`: 12,000 random perspective rays
+  plus orthographic and sign-invariance cases.
+
+Limitations: shell surfaces have different physical depths and may
+interact incorrectly with other scene geometry; the viewpoint can enter
+the enclosing shell; 324-view correspondence, silhouettes, partial
+occlusion, close-up parallax, lighting, and continuous user-controlled
+free-viewport motion still need independent complete P0 acceptance.
+Keep EEVEE first, Cycles secondary, PR #1 Draft. Do not merge based
+only on this technical smoke.
