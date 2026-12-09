@@ -8,6 +8,7 @@ import bpy
 from .atlas import make_atlas
 from .capture import capture_sources
 from .geometry import make_material, make_proxy
+from .volumetric import make_volumetric_proxy
 
 MAX_SOURCES = 8
 
@@ -29,6 +30,26 @@ def _restore_source(source):
                 'simplify_proxy'):
         if key in source:
             del source[key]
+
+
+def _remove_proxy(proxy):
+    """Remove an owned proxy, its unique anchor and orphaned mesh/material.
+
+    Shared packed atlas images are deliberately kept if referenced anywhere.
+    Other objects, including original user meshes, are never removed here.
+    """
+    anchor_name = proxy.get('simplify_anchor')
+    mesh = proxy.data if proxy.type == 'MESH' else None
+    mat = proxy.active_material if mesh is not None else None
+    bpy.data.objects.remove(proxy, do_unlink=True)
+    if mesh is not None and mesh.users == 0:
+        bpy.data.meshes.remove(mesh)
+    if mat is not None and mat.users == 0 and mat.get('simplify_mode'):
+        bpy.data.materials.remove(mat)
+    if anchor_name:
+        anchor = bpy.data.objects.get(anchor_name)
+        if anchor is not None and anchor.get('simplify_owned_anchor'):
+            bpy.data.objects.remove(anchor, do_unlink=True)
 
 
 class SIMPLIFY_OT_generate(bpy.types.Operator):
@@ -58,6 +79,10 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
             self.report({'ERROR'}, 'Unhide source objects for rendering before generating')
             return {'CANCELLED'}
         settings = context.scene.simplify_settings
+        single = settings.geometry_mode == 'SINGLE'
+        if single and context.scene.camera is None:
+            self.report({'ERROR'}, 'Single plane requires an active scene camera')
+            return {'CANCELLED'}
         resolution = int(settings.tile_resolution)
         image = None
         material = None
@@ -66,10 +91,17 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
             tiles, frames = capture_sources(context, sources, resolution,
                                             settings.render_samples)
             image = make_atlas(tiles, resolution)
-            material = make_material(image)
+            if not single:
+                material = make_material(image)
             for index, source in enumerate(sources):
-                proxies.append(make_proxy(source, frames[index], material,
-                                          index, len(sources), resolution))
+                if single:
+                    proxy = make_volumetric_proxy(source, frames[index], image,
+                                                  index, len(sources), resolution,
+                                                  context.scene.camera)
+                else:
+                    proxy = make_proxy(source, frames[index], material,
+                                       index, len(sources), resolution)
+                proxies.append(proxy)
             for source, proxy in zip(sources, proxies):
                 source['simplify_prior_hide_render'] = bool(source.hide_render)
                 source['simplify_prior_hide_viewport'] = bool(source.hide_get())
@@ -87,7 +119,7 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
             print('Simplify capture failed:', traceback.format_exc())
             for proxy in proxies:
                 if proxy.name in bpy.data.objects:
-                    bpy.data.objects.remove(proxy, do_unlink=True)
+                    _remove_proxy(proxy)
             if material is not None and material.name in bpy.data.materials:
                 bpy.data.materials.remove(material)
             if image is not None and image.name in bpy.data.images:
@@ -120,7 +152,7 @@ class SIMPLIFY_OT_restore(bpy.types.Operator):
                 if source is not None:
                     _restore_source(source)
                     restored.append(source)
-            bpy.data.objects.remove(proxy, do_unlink=True)
+            _remove_proxy(proxy)
         for obj in restored:
             obj.select_set(True)
         if restored:
@@ -145,6 +177,9 @@ class SIMPLIFY_OT_join(bpy.types.Operator):
         proxies = list(context.selected_objects)
         if len(proxies) < 2 or any(not obj.get('simplify_kind') for obj in proxies):
             self.report({'ERROR'}, 'Select only Simplify impostors to join')
+            return {'CANCELLED'}
+        if any(obj.get('simplify_kind') != 'TRIPLANAR_PROTOTYPE' for obj in proxies):
+            self.report({'ERROR'}, 'Joining single-plane proxies requires per-object coordinate support (not implemented)')
             return {'CANCELLED'}
         if any(len(obj.data.materials) != 1 for obj in proxies):
             self.report({'ERROR'}, 'All proxies must use a single material')

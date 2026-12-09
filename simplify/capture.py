@@ -11,7 +11,9 @@ import os
 import tempfile
 
 import bpy
-from mathutils import Vector
+from mathutils import Vector, Matrix
+
+from .projection import FACE_BASIS
 
 from .layout import FACES
 
@@ -45,10 +47,18 @@ def object_frame(source):
 
 def face_orientation(rotation, face):
     """Return the world-space right/up/out vectors of the capture camera."""
-    outward = rotation @ AXES[face]
-    camera_rotation = (-outward).to_track_quat('-Z', 'Y')
-    return (camera_rotation @ Vector((1, 0, 0)),
-            camera_rotation @ Vector((0, 1, 0)), outward)
+    outward, right, up = (rotation @ Vector(values) for values in FACE_BASIS[face])
+    return right, up, outward
+
+
+def face_camera_rotation(rotation, face):
+    """Stable camera orientation even when viewed straight along +/-Y.
+
+    Columns are right, up and backward/outward.  Every frame is explicit,
+    so the shader and capture never disagree about the sign of a texture UV.
+    """
+    right, up, outward = face_orientation(rotation, face)
+    return Matrix((right, up, outward)).transposed().to_quaternion()
 
 
 @contextmanager
@@ -71,6 +81,7 @@ def temporary_render_scene(original, resolution, samples):
         scene.render.filepath = ""
         scene.world = original.world
         scene.view_settings.view_transform = 'Standard'
+        # Some custom color configurations omit particular Look enum values.
         try:
             scene.view_settings.look = 'Medium High Contrast'
         except (TypeError, ValueError):
@@ -80,6 +91,8 @@ def temporary_render_scene(original, resolution, samples):
         camera = bpy.data.objects.new("Simplify Capture Camera", camera_data)
         scene.collection.objects.link(camera)
         scene.camera = camera
+        # These area lamps provide a predictable fallback for material captures.
+        # The source scene may use an HDRI; that world is retained above.
         for n, pos, energy in (("Key", (3, -4, 5), 650),
                                ("Fill", (-4, 1, 3), 320)):
             data = bpy.data.lights.new("Simplify " + n, type='AREA')
@@ -91,6 +104,7 @@ def temporary_render_scene(original, resolution, samples):
             data.shape = 'DISK'
         yield scene, camera, temporary_lights
     finally:
+        # Removing the scene unlinks originals but never deletes them.
         if scene.name in bpy.data.scenes:
             bpy.data.scenes.remove(scene)
         if camera is not None and camera.name in bpy.data.objects:
@@ -132,7 +146,7 @@ def capture_sources(context, sources, resolution, samples):
                     for face_number, face in enumerate(FACES):
                         right, up, outward = face_orientation(rotation, face)
                         camera.location = center + outward * side * 3.0
-                        camera.rotation_euler = (-outward).to_track_quat('-Z', 'Y').to_euler()
+                        camera.rotation_euler = face_camera_rotation(rotation, face).to_euler()
                         filepath = os.path.join(workdir,
                             "%03d_%s.png" % (source_number, face))
                         scene.render.filepath = filepath

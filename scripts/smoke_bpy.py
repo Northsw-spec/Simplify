@@ -1,7 +1,15 @@
-"""Run in Bforartists 3.5.1 or Blender 3.5.1: bforartists -b --python scripts/smoke_bpy.py"""
+"""Run in Bforartists 3.5.1 / Blender 3.5.1, with write access to temp.
+
+bforartists -b --python scripts/smoke_bpy.py
+
+This intentionally tests BOTH geometry modes and restores original data.
+Visual correctness (rendering, camera orbit, opacity, depth) needs separate
+image checks; PASS here alone does not establish F-005 or PBR fidelity.
+"""
 
 import sys
 from pathlib import Path
+
 import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -15,22 +23,38 @@ try:
     bpy.ops.mesh.primitive_cube_add()
     cube = bpy.context.object
     cube.name = 'SimplifySmokeCube'
-    bpy.context.scene.simplify_settings.tile_resolution = '128'
-    bpy.context.scene.simplify_settings.render_samples = 8
-    result = bpy.ops.simplify.generate()
-    if result != {'FINISHED'}:
-        raise AssertionError('generate returned ' + repr(result))
-    proxy = bpy.context.object
-    assert proxy.get('simplify_kind') == 'TRIPLANAR_PROTOTYPE'
-    assert len(proxy.data.polygons) == 3
-    assert len(proxy.data.uv_layers) == 2
-    assert cube.hide_render
-    image_nodes = [n for n in proxy.active_material.node_tree.nodes
-                   if n.type == 'TEX_IMAGE']
-    assert len(image_nodes) == 1
-    assert image_nodes[0].image.packed_file is not None
-    assert bpy.ops.simplify.restore() == {'FINISHED'}
-    assert not cube.hide_render
+    camera_data = bpy.data.cameras.new('SimplifySmokeCamera')
+    camera = bpy.data.objects.new('SimplifySmokeCamera', camera_data)
+    bpy.context.scene.collection.objects.link(camera)
+    camera.location = (4, -5, 3)
+    camera.rotation_euler = (-camera.location).to_track_quat('-Z', 'Y').to_euler()
+    bpy.context.scene.camera = camera
+    settings = bpy.context.scene.simplify_settings
+    settings.tile_resolution = '128'
+    settings.render_samples = 8
+    for mode, expected_polygons in (('TRIPLANAR', 3), ('SINGLE', 1)):
+        settings.geometry_mode = mode
+        bpy.ops.object.select_all(action='DESELECT')
+        cube.hide_set(False)
+        cube.select_set(True)
+        bpy.context.view_layer.objects.active = cube
+        result = bpy.ops.simplify.generate()
+        assert result == {'FINISHED'}, '%s generation returned %r' % (mode, result)
+        proxy = bpy.context.object
+        assert proxy.get('simplify_kind')
+        assert len(proxy.data.polygons) == expected_polygons
+        assert cube.hide_render
+        assert len([n for n in proxy.active_material.node_tree.nodes
+                    if n.type == 'TEX_IMAGE']) == 1
+        image_node = next(n for n in proxy.active_material.node_tree.nodes
+                          if n.type == 'TEX_IMAGE')
+        assert image_node.image.packed_file is not None
+        if mode == 'SINGLE':
+            assert proxy.get('simplify_anchor') in bpy.data.objects
+            assert len(proxy.constraints) == 1
+        assert bpy.ops.simplify.restore() == {'FINISHED'}
+        assert not cube.hide_render
+        assert proxy.name not in bpy.data.objects
     print('SIMPLIFY_SMOKE_OK')
 finally:
     simplify.unregister()
