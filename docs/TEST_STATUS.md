@@ -367,3 +367,36 @@ Detailed results, fixtures and web references:
   visual regression for the exact new GitHub commit.
 
 See docs/THIN_FEATURE_PREFLIGHT.md for formulas and measured results.
+
+
+## v0.3.12 user-found Suzanne geometry and camera orbit regression (2026-12-09)
+
+- **VISUAL QUALITY: FAIL / release blocker.** The current six-face
+  reconstruction produces elongated Suzanne head and abrupt face selection
+  near camera angles 40–50°, also in actual render-camera orbit.
+- **REPRODUCED** in local supplied Bforartists 3.5.1 AppImage, software EGL
+  EEVEE, 260x260 perspective renders of Suzanne from 0,35,40,45,50,55,90 deg.
+  Separate high-quality 32+3 / multi-view 2 / two-depth guard also fails.
+  See docs/SUZANNE_EEVEE_ORBIT_REGRESSION.md for raw metrics/method.
+- **GATE intentionally FAILS for ALL**: Baseline worst RGB MAE 11.490,
+  silhouette IoU 0.731, temporal residual 6.232; previous Single worst RGB
+  5.622, IoU 0.665, temporal 7.382; guarded multiview Single worst RGB
+  3.806, IoU 0.934, temporal 5.344. Provisional limits are RGB<=3.0,
+  IoU>=0.98, 5-degree temporal residual<=2.0. These are image comparison
+  metrics, not GPU benchmarks.
+- **PASS partial fix**: Legacy Baseline uses unlit emission of Eevee beauty,
+  avoiding double lighting; separate black-composited three-view RGB MAE
+  improved front 19.345->15.847, diagonal 15.781->14.522, side
+  14.091->10.635. **Topology/silhouette unchanged**, still FAIL.
+- **PASS local technical tests**: 88 pure-Python units, both geometry modes
+  generate/restore, 32+3 texture-count regression, 8-step depth legacy,
+  layered-depth capture, multiview integration, thin-feature preflight,
+  install and disable ZIP version 0.3.12 in Bforartists AppImage.
+- **Quality-first experimental defaults** for new scenes: Single Plane,
+  32+3 depth, multiview=2, two-layer guard enabled. Cost is higher;
+  this is a temporary reduction of gross distortion, not a real fix.
+- **NOT IMPLEMENTED/NOT VERIFIED**: continuous view blending, general
+  occlusion and material fidelity, smooth viewport camera orbit, EEVEE
+  visual release quality, Cycles production support or hardware GPU timing.
+- The Suzanne QA script *must not be claimed to pass*. It exits nonzero
+  after writing diagnostic PNGs and JSON, until the visual faults are fixed.

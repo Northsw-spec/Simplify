@@ -317,3 +317,34 @@ improved silhouette IoU but **increased RGB error** and was rejected.
 shader nodes.** It warns about an existing limitation and prevents unsafe
 conversions when requested.
 See [docs/THIN_FEATURE_PREFLIGHT.md](docs/THIN_FEATURE_PREFLIGHT.md).
+
+
+## v0.3.12: Suzanne is a blocking visual regression, not a passing benchmark
+
+A real **Suzanne** mesh reproduced severe defects shown by a Bforartists
+user: **three-card Baseline** displays crossing, partly darkened image planes;
+**Single Plane** elongates Suzanne's head at some diagonal camera angles and
+has abrupt view changes during scene-camera orbit. A reproducible **EEVEE
+visual quality gate now explicitly FAILS** all three tested configurations
+(Baseline, previous Single default, and guarded multiview Single). Python
+unit tests and GitHub Actions alone do not indicate that the app looks correct.
+
+One verified correction: Baseline now uses emission + transparency for
+already-lit EEVEE beauty captures instead of multiplying those captures
+through Principled BSDF lighting again. This improves RGB error but cannot
+repair the overlapping-card topology. For **new** scenes, the UI selects
+Single Plane High(32)+3, 2 multiview depth corrections and two-layer visibility
+by default. This is the best measured experimental mode for Suzanne and
+concave torus, **not** release-ready; it increases shader cost and still fails
+strict camera-orbit, silhouette and geometry standards. Existing saved
+scene settings can preserve old values. The legacy 3-card option remains
+selectable but is clearly flagged as visually incorrect for complex objects.
+
+Run `scripts/qa_suzanne_eevee_bfa.py` in the Bforartists AppImage to produce
+seven original/proxy camera-angle renders, RGB/silhouette/temporal measurements
+and an intentionally **failing** quality gate. Detailed evidence, explicit
+limits, pending architecture fixes and sources:
+[docs/SUZANNE_EEVEE_ORBIT_REGRESSION.md](docs/SUZANNE_EEVEE_ORBIT_REGRESSION.md).
+
+**EEVEE first, Cycles later.** PR #1 remains Draft. A green CI is **not**
+proof that Suzanne or any complex mesh is reconstructed correctly.

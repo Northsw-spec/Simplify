@@ -94,6 +94,9 @@ try:
     settings=bpy.context.scene.simplify_settings
     assert settings.capture_secondary_depth is False
     settings.capture_secondary_depth=True
+    # Isolate data-only capture from the new quality-first shader defaults.
+    settings.multiview_steps=0
+    settings.use_layered_visibility=False
     settings.geometry_mode='SINGLE'
     settings.tile_resolution='128'
     settings.render_samples=8
