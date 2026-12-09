@@ -15,6 +15,7 @@ from array import array
 from pathlib import Path
 import json
 import math
+import os
 import sys
 import tempfile
 
@@ -33,12 +34,26 @@ from simplify.quality_metrics import compare_rgba, midpoint_visible_rgba_mae
 
 OUT = ROOT / 'qa_orbit_ring360'
 OUT.mkdir(exist_ok=True)
+
+def integer_env(name, default, minimum, maximum):
+    val = int(os.environ.get(name,str(default)))
+    if not minimum <= val <= maximum:
+        raise ValueError('%s outside %d..%d' % (name,minimum,maximum))
+    return val
+
+# Costly multi-angle and higher-quality runs require explicit opt-in.
+capture_res = integer_env('SIMPLIFY_RING_CAPTURE_RES',32,16,128)
+output_res = integer_env('SIMPLIFY_RING_OUTPUT_RES',64,32,256)
+render_samples = integer_env('SIMPLIFY_RING_RENDER_SAMPLES',4,1,64)
+ring_index = integer_env('SIMPLIFY_RING_ELEVATION_INDEX',5,1,7)
+dense = os.environ.get('SIMPLIFY_RING_DENSE','0') == '1'
+elevation_degrees = -90.0 + 180.0*ring_index/8.0
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.render.engine = 'BLENDER_EEVEE'
-scene.eevee.taa_render_samples = 4
-scene.render.resolution_x = 64
-scene.render.resolution_y = 64
+scene.eevee.taa_render_samples = render_samples
+scene.render.resolution_x = output_res
+scene.render.resolution_y = output_res
 scene.render.resolution_percentage = 100
 scene.render.image_settings.file_format = 'PNG'
 scene.render.image_settings.color_mode = 'RGBA'
@@ -74,13 +89,11 @@ camera.rotation_mode = 'QUATERNION'
 center,_side,rotation = object_frame(source)
 distance = math.hypot(6.,2.4)
 span = 2. * distance * math.tan(camera_data.angle_x/2.)
-ring_index = 5
-capture_res = 32
 
 
 def aim(azimuth_deg):
     az = math.radians(azimuth_deg)
-    el = math.radians(22.5)
+    el = math.radians(elevation_degrees)
     outward = Vector((math.cos(el)*math.cos(az),
                       math.cos(el)*math.sin(az),math.sin(el)))
     right = Vector((-math.sin(az),math.cos(az),0.))
@@ -114,7 +127,7 @@ def rgba8(path):
 # Genuine EEVEE captures, not a synthetic flat-color atlas.
 color = {}
 with tempfile.TemporaryDirectory(prefix='simplify_orbit_ring_') as workdir:
-    with temporary_render_scene(scene,capture_res,4) as (
+    with temporary_render_scene(scene,capture_res,render_samples) as (
         capture_scene,capture_camera
     ):
         capture_camera.data.type = 'PERSP'
@@ -159,9 +172,25 @@ for index in range(AZIMUTH_COUNT):
 color_atlas = make_atlas(color_tiles,capture_res)
 xyz_atlas = make_atlas(xyz_tiles,capture_res,data=True,position=True)
 
-poses = sorted(set(list(range(0,360,20))+
-                   [9.8,10.0,10.2,179.8,180.0,180.2,
-                    359.8,360.0,360.2]))
+if dense:
+    poses = sorted({
+        round((10.0*i+delta)%360.0,1)
+        for i in range(AZIMUTH_COUNT) for delta in (-.2,0.0,.2)
+    })
+    angular_triplets = [
+        ('boundary_%03d' % (10*i),
+         ((10*i-.2)%360.0,float((10*i)%360),(10*i+.2)%360.0))
+        for i in range(AZIMUTH_COUNT)
+    ]
+else:
+    poses = sorted(set(list(range(0,360,20))+
+                       [9.8,10.0,10.2,179.8,180.0,180.2,
+                        359.8,360.0,360.2]))
+    angular_triplets = [
+        ('10_boundary',(9.8,10.0,10.2)),
+        ('180_boundary',(179.8,180.0,180.2)),
+        ('360_seam',(359.8,360.0,360.2)),
+    ]
 for az in poses:
     aim(az)
     render(OUT / ('original_%06.1f.png'%az))
@@ -188,11 +217,7 @@ for az in poses:
     proxy_rgba = rgba8(OUT/('xyz_%06.1f.png'%az))
     metrics[str(az)] = compare_rgba(source_rgba,proxy_rgba)
 triplets = {}
-for label,angles in (
-    ('10_boundary',(9.8,10.0,10.2)),
-    ('180_boundary',(179.8,180.0,180.2)),
-    ('360_seam',(359.8,360.0,360.2)),
-):
+for label,angles in angular_triplets:
     original_frames = [
         rgba8(OUT/('original_%06.1f.png'%a)) for a in angles]
     proxy_frames = [
@@ -206,11 +231,15 @@ for label,angles in (
                 source_motion['visible_rgba_mae']),
     }
 report = {
-    'capture_count':36,
-    'capture_resolution':32,
+    'capture_count':AZIMUTH_COUNT,
+    'capture_resolution':capture_res,
     'evaluation_count':len(poses),
-    'evaluation_resolution':64,
-    'elevation_degrees':22.5,
+    'evaluation_resolution':output_res,
+    'render_samples':render_samples,
+    'elevation_index':ring_index,
+    'elevation_degrees':elevation_degrees,
+    'dense_all_36_angular_boundaries':dense,
+    'tested_angular_boundaries':len(angular_triplets),
     'render_engine':'BLENDER_EEVEE',
     'source_mesh_hidden_during_proxy_render':True,
     'proxy_remained_static':True,
@@ -218,11 +247,11 @@ report = {
     'temporal_triplets':triplets,
     'worst_silhouette_iou':min(m['silhouette_iou'] for m in metrics.values()),
     'worst_composited_rgb_mae':max(m['rgb_mae'] for m in metrics.values()),
-    'p1_lowres_image_gate':False,
+    'p1_single_ring_image_gate':False,
     'p0_360_orbit_verified':False,
-    'p0_reason':'Single elevation and sparse frames; free VIEW_3D, poles, roll, range and source geometry fidelity unverified',
+    'p0_reason':'Only one elevation ring, not whole sphere; free VIEW_3D, roll, range and hidden surfaces unverified',
 }
-report['p1_lowres_image_gate'] = (
+report['p1_single_ring_image_gate'] = (
     report['worst_silhouette_iou']>=.98 and
     report['worst_composited_rgb_mae']<=3.)
 (OUT/'metrics.json').write_text(
@@ -231,6 +260,10 @@ print('SUZANNE_36_REAL_CAPTURE_ORBIT_REPORT',json.dumps({
     'worst_iou':report['worst_silhouette_iou'],
     'worst_rgb':report['worst_composited_rgb_mae'],
     'temporal_triplets':triplets,
+    'tested_boundaries':len(angular_triplets),
+    'capture_resolution':capture_res,
+    'output_resolution':output_res,
+    'elevation_degrees':elevation_degrees,
     'p0_verified':False},sort_keys=True),flush=True)
 # This is a research probe, NOT a full P0 acceptance: no unconditional
 # PASS claim from isolated low-resolution images. A discontinuity greater
