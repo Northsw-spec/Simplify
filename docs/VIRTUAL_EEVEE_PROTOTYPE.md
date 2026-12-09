@@ -124,3 +124,20 @@ Lens-shifted cameras are explicitly unsupported, not silently
 approximated. The BFA3.5.1 image gate is still required; no acceptance
 is claimed ahead of real renders. Viewpoints are still nearest-neighbor
 and may pop at angle-bin boundaries. Captures are distance-specific.
+
+## ORBIT_ANGULAR_BILINEAR_1 (unaccepted experiment)
+
+The camera-matched 36x9, 256px ORBIT nearest-image test rendered
+Suzanne with a coherent single-card head, and improved the *worst*
+silhouette from 0.896 to 0.922, RGB MAE from 6.778 to 3.651,
+and orbit residual from 7.195 to 3.958. It still FAILED the strict
+quality gate and can pop across the 10-degree azimuth bins.
+
+This revision interpolates the nearest 2 azimuth frames x nearest
+2 elevation frames (4 texture taps to ONE shared atlas). Color blending
+is alpha-premultiplied, with explicit tile/quad bounds; clip threshold
+raised to 0.5. These captures differ by 10 degrees horizontally and
+20 vertically, rather than the former failed blending of 90-degree
+axis captures. This may reduce view popping but can soften/ghost
+silhouettes. The new Bforartists image-fidelity test decides; no claim
+of accuracy or Murphy parity before it passes.

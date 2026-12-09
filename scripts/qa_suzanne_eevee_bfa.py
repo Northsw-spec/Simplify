@@ -128,7 +128,7 @@ try:
             proxy = bpy.context.view_layer.objects.active
             assert proxy.get('simplify_projection_method') == mode
             assert len([n for n in proxy.active_material.node_tree.nodes
-                        if n.type == 'TEX_IMAGE']) == (3 if mode == 'VIRTUAL3' else 1)
+                        if n.type == 'TEX_IMAGE']) == (3 if mode == 'VIRTUAL3' else 4)
         render_suite(kind)
         assert bpy.ops.simplify.restore() == {'FINISHED'}
     report = {}

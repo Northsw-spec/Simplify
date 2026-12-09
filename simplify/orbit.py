@@ -105,16 +105,18 @@ def capture_orbit_sources(context, sources, resolution, samples):
 
 def make_orbit_material(image, center, source_rotation,
                         source_index, source_count, resolution):
-    """Choose one image using CAMERA WORLD origin, not per-pixel incoming.
+    """Interpolate four closest spherical capture tiles using ONE atlas.
 
-    A constant object-center-to-camera vector avoids tile seams across
-    individual fragments when the camera is near a view-bin boundary.
+    Angular interpolation is over adjacent images just 10 degrees apart
+    in azimuth, 20 in elevation. It is not geometry-aware optical flow;
+    foreground edges may ghost and the alpha blend can widen silhouettes.
+    The whole physical card shares the same camera-centered direction.
     """
     material = bpy.data.materials.new('Simplify Orbit %03d' % source_index)
     try:
         material.use_nodes = True
         material.blend_method = 'CLIP'
-        material.alpha_threshold = .12
+        material.alpha_threshold = .5
         material.use_backface_culling = False
         nodes = material.node_tree.nodes
         links = material.node_tree.links
@@ -131,7 +133,6 @@ def make_orbit_material(image, center, source_rotation,
         delta.operation = 'SUBTRACT'
         links.new(camera_origin.outputs['Vector'], delta.inputs[0])
         delta.inputs[1].default_value = tuple(center)
-
         rotate = nodes.new('ShaderNodeVectorRotate')
         rotate.rotation_type = 'EULER_XYZ'
         rotate.inputs['Rotation'].default_value = source_rotation.inverted().to_euler()
@@ -139,63 +140,108 @@ def make_orbit_material(image, center, source_rotation,
         norm = nodes.new('ShaderNodeVectorMath')
         norm.operation = 'NORMALIZE'
         links.new(rotate.outputs['Vector'], norm.inputs[0])
-        sep = nodes.new('ShaderNodeSeparateXYZ')
-        links.new(norm.outputs[0], sep.inputs['Vector'])
-        x, y, z = (sep.outputs[a] for a in 'XYZ')
+        separate = nodes.new('ShaderNodeSeparateXYZ')
+        links.new(norm.outputs[0], separate.inputs['Vector'])
+        x, y, z = (separate.outputs[a] for a in 'XYZ')
 
-        # Nearest spherical lattice; all fragments of a card select one tile.
-        az = f('ARCTAN2', y, x)
-        az_shifted = f('MODULO',
-                       f('ADD', az, 2.0 * math.pi + math.pi / AZIMUTH_COUNT),
-                       2.0 * math.pi)
-        az_idx = f('FLOOR', f('DIVIDE', az_shifted,
-                              2.0 * math.pi / AZIMUTH_COUNT))
+        angle = f('ARCTAN2', y, x)
+        wrapped = f('MODULO', f('ADD', angle, 2.0 * math.pi),
+                    2.0 * math.pi)
+        a_float = f('MULTIPLY', wrapped, AZIMUTH_COUNT / (2.0 * math.pi))
+        a_floor = f('FLOOR', a_float)
+        a_next = f('MODULO', f('ADD', a_floor, 1.0),
+                   float(AZIMUTH_COUNT))
+        a_fraction = f('SUBTRACT', a_float, a_floor)
+
         elevation = f('ARCSINE', z)
-        el_idx = f('MINIMUM', float(ELEVATION_COUNT - 1),
-                   f('MAXIMUM', 0.0,
-                       f('FLOOR', f('DIVIDE',
-                         f('ADD', elevation, math.pi / 2.0),
-                         math.pi / ELEVATION_COUNT))))
-        tile = f('ADD', float(source_index * VIEWS_PER_SOURCE),
-                 f('ADD', az_idx, f('MULTIPLY', el_idx, float(AZIMUTH_COUNT))))
-        columns, rows = atlas_grid(VIEWS_PER_SOURCE * source_count, resolution)
+        e_float = f('SUBTRACT',
+                    f('MULTIPLY', f('ADD', elevation, math.pi / 2.0),
+                      ELEVATION_COUNT / math.pi), .5)
+        e_floor = f('FLOOR', e_float)
+        e_next = f('MINIMUM', float(ELEVATION_COUNT - 1),
+                   f('MAXIMUM', 0.0, f('ADD', e_floor, 1.0)))
+        e_floor_clamped = f('MINIMUM', float(ELEVATION_COUNT - 1),
+                            f('MAXIMUM', 0.0, e_floor))
+        e_fraction = f('MINIMUM', 1.0, f('MAXIMUM', 0.0,
+                       f('SUBTRACT', e_float, e_floor)))
+        a_inverse = f('SUBTRACT', 1.0, a_fraction)
+        e_inverse = f('SUBTRACT', 1.0, e_fraction)
+        candidates = (
+            (a_floor, e_floor_clamped, f('MULTIPLY', a_inverse, e_inverse)),
+            (a_next, e_floor_clamped, f('MULTIPLY', a_fraction, e_inverse)),
+            (a_floor, e_next, f('MULTIPLY', a_inverse, e_fraction)),
+            (a_next, e_next, f('MULTIPLY', a_fraction, e_fraction)),
+        )
 
-        tex = nodes.new('ShaderNodeTexCoord')
+        texcoords = nodes.new('ShaderNodeTexCoord')
         coord = nodes.new('ShaderNodeSeparateXYZ')
-        links.new(tex.outputs['UV'], coord.inputs['Vector'])
-        # Quad is 2*side wide (for any angle), captured images are side wide.
-        # Only the central half of the physical quad is texture-bearing.
+        links.new(texcoords.outputs['UV'], coord.inputs['Vector'])
         local_u = f('SUBTRACT', f('MULTIPLY', 2.0, coord.outputs['X']), .5)
         local_v = f('SUBTRACT', f('MULTIPLY', 2.0, coord.outputs['Y']), .5)
-        mask_u = f('MULTIPLY', f('GREATER_THAN', local_u, 0.0),
-                   f('LESS_THAN', local_u, 1.0))
-        mask_v = f('MULTIPLY', f('GREATER_THAN', local_v, 0.0),
-                   f('LESS_THAN', local_v, 1.0))
-        valid = f('MULTIPLY', mask_u, mask_v)
+        valid_u = f('MULTIPLY', f('GREATER_THAN', local_u, 0.0),
+                    f('LESS_THAN', local_u, 1.0))
+        valid_v = f('MULTIPLY', f('GREATER_THAN', local_v, 0.0),
+                    f('LESS_THAN', local_v, 1.0))
+        valid = f('MULTIPLY', valid_u, valid_v)
         u = f('MAXIMUM', 0.0, f('MINIMUM', 1.0, local_u))
         v = f('MAXIMUM', 0.0, f('MINIMUM', 1.0, local_v))
-        col = f('MODULO', tile, float(columns))
-        row = f('FLOOR', f('DIVIDE', tile, float(columns)))
+
+        columns, rows = atlas_grid(VIEWS_PER_SOURCE * source_count, resolution)
         inset = .5 / float(resolution)
         usable = 1.0 - 2.0 * inset
-        pu = f('DIVIDE',
-                f('ADD', col, f('ADD', inset, f('MULTIPLY', u, usable))),
-                float(columns))
-        pv = f('DIVIDE',
-                f('ADD', row, f('ADD', inset, f('MULTIPLY', v, usable))),
-                float(rows))
-        uv = nodes.new('ShaderNodeCombineXYZ')
-        links.new(pu, uv.inputs['X'])
-        links.new(pv, uv.inputs['Y'])
-        sample = nodes.new('ShaderNodeTexImage')
-        sample.image = image
-        sample.interpolation = 'Linear'
-        sample.extension = 'CLIP'
-        links.new(uv.outputs[0], sample.inputs['Vector'])
+        weighted_colors = []
+        weighted_alphas = []
+        for azimuth, elev_index, weight in candidates:
+            tile = f('ADD', float(source_index * VIEWS_PER_SOURCE),
+                     f('ADD', azimuth,
+                       f('MULTIPLY', elev_index, float(AZIMUTH_COUNT))))
+            col = f('MODULO', tile, float(columns))
+            row = f('FLOOR', f('DIVIDE', tile, float(columns)))
+            pu = f('DIVIDE', f('ADD', col,
+                   f('ADD', inset, f('MULTIPLY', u, usable))),
+                   float(columns))
+            pv = f('DIVIDE', f('ADD', row,
+                   f('ADD', inset, f('MULTIPLY', v, usable))),
+                   float(rows))
+            uv = nodes.new('ShaderNodeCombineXYZ')
+            links.new(pu, uv.inputs['X'])
+            links.new(pv, uv.inputs['Y'])
+            sample = nodes.new('ShaderNodeTexImage')
+            sample.image = image
+            sample.interpolation = 'Linear'
+            sample.extension = 'CLIP'
+            links.new(uv.outputs[0], sample.inputs['Vector'])
+            weighted_alpha = f('MULTIPLY', weight,
+                               f('MULTIPLY', valid, sample.outputs['Alpha']))
+            weighted_alphas.append(weighted_alpha)
+            weighted_color = nodes.new('ShaderNodeVectorMath')
+            weighted_color.operation = 'SCALE'
+            links.new(sample.outputs['Color'], weighted_color.inputs[0])
+            links.new(weighted_alpha, weighted_color.inputs[3])
+            weighted_colors.append(weighted_color.outputs[0])
 
-        alpha = f('MULTIPLY', valid, sample.outputs['Alpha'])
+        alpha = f('ADD', f('ADD', weighted_alphas[0], weighted_alphas[1]),
+                  f('ADD', weighted_alphas[2], weighted_alphas[3]))
+        color_left = nodes.new('ShaderNodeVectorMath')
+        color_left.operation = 'ADD'
+        links.new(weighted_colors[0], color_left.inputs[0])
+        links.new(weighted_colors[1], color_left.inputs[1])
+        color_right = nodes.new('ShaderNodeVectorMath')
+        color_right.operation = 'ADD'
+        links.new(weighted_colors[2], color_right.inputs[0])
+        links.new(weighted_colors[3], color_right.inputs[1])
+        color_total = nodes.new('ShaderNodeVectorMath')
+        color_total.operation = 'ADD'
+        links.new(color_left.outputs[0], color_total.inputs[0])
+        links.new(color_right.outputs[0], color_total.inputs[1])
+        unpremultiply = nodes.new('ShaderNodeVectorMath')
+        unpremultiply.operation = 'SCALE'
+        links.new(color_total.outputs[0], unpremultiply.inputs[0])
+        inv_alpha = f('DIVIDE', 1.0, f('MAXIMUM', alpha, 1e-8))
+        links.new(inv_alpha, unpremultiply.inputs[3])
+
         emission = nodes.new('ShaderNodeEmission')
-        links.new(sample.outputs['Color'], emission.inputs['Color'])
+        links.new(unpremultiply.outputs[0], emission.inputs['Color'])
         transparent = nodes.new('ShaderNodeBsdfTransparent')
         mixed = nodes.new('ShaderNodeMixShader')
         links.new(alpha, mixed.inputs[0])
@@ -205,8 +251,9 @@ def make_orbit_material(image, center, source_rotation,
         links.new(mixed.outputs[0], output.inputs['Surface'])
         material['simplify_mode'] = 'SINGLE_ORBIT_POC'
         material['simplify_projection_method'] = 'ORBIT'
-        material['simplify_color_texture_nodes'] = 1
+        material['simplify_color_texture_nodes'] = 4
         material['simplify_orbit_views'] = VIEWS_PER_SOURCE
+        material['simplify_projection_revision'] = 'ANGULAR_BILINEAR_1'
         return material
     except Exception:
         bpy.data.materials.remove(material)
