@@ -48,3 +48,16 @@ solve non-dominant face visibility, disocclusion, accurate PBR or shadowing.
 The algorithm remains deliberately slower than the BCON26 reference; that
 reference is not an allowed quality ceiling. The 64–128-step presets and
 8-step refinement maximum still require real GPU/driver performance testing.
+
+
+## Precision of captured depth data (v0.3.4)
+
+For geometry-derived first-hit depth, the image storage precision is separate
+from the number of shader samples. Quantizing normalized depth to 8-bit PNG
+can introduce up to ~0.00196 depth error from rounding alone, regardless of
+ray-march quality. Simplify therefore packs depth and alpha into **32-bit
+floating OpenEXR**; the color/beauty atlas remains 8-bit PNG. A local
+AppImage-based numerical roundtrip confirms near float32 error. This can
+increase packed scene size, system RAM and GPU memory. Maintain independent
+checks for true source geometry occlusion and shader depth quality: a more
+precise texture cannot correct a wrong projection model.

@@ -147,3 +147,23 @@ budget, **completed in 35.01 seconds** with the factored local source.
 **Ultra produced worse image error than High in all four sphere views**, so
 higher steps are not automatically better. Hardware GPU performance remains
 unverified. See [docs/SHADER_AFFINE_OPT.md](docs/SHADER_AFFINE_OPT.md).
+
+
+## v0.3.4: Full-precision depth atlas (EXR)
+
+The six-face geometric first-hit **depth atlas** now uses a **32-bit float
+OpenEXR** image (packed in .blend) rather than quantized 8-bit PNG. The
+ordinary Eevee RGBA **color atlas remains PNG**, preserving the previous
+capture and color pipeline. Depth values and opacity are stored at floating
+point precision, to avoid adding ~1/255 quantization error in a shader that
+may perform 32–128 coarse depth steps plus refinement. This increases the
+texture memory / file size, which is an intentional quality-first tradeoff.
+
+**Verified in the supplied Bforartists 3.5.1 AppImage (software EGL) on a
+local patch:** atlas roundtrip maximum normalized channel error ≈ 2.37e-8
+for EXR vs 0.001961 for 8-bit PNG. Production `make_atlas(data=True)`
+passed float EXR packing and reloading, and High 32+3 two-source smoke passed.
+Four-view rotated-sphere RGB errors stayed practically unchanged: improved
+precision does **not** by itself resolve the dominant-view occlusion bug.
+A saved single-plane .blend reopened without add-on and reproduced exact
+RGBA pixels. Higher GPU/VRAM cost on hardware remains **NOT MEASURED**.

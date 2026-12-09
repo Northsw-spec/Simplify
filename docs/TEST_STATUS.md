@@ -157,3 +157,28 @@ This evaluation was on a local patch. The *exact GitHub commit* will need
 its own CI and Bforartists verification; CI-only success does not establish
 render correctness. The earlier v0.3.2 Ultra timeout remains a historical
 fact for the earlier shader architecture.
+
+
+## v0.3.4 float-depth atlas tests – local runtime (2026-12-09)
+
+User-supplied Bforartists 3.5.1 AppImage, embedded Blender 3.6.0 Alpha,
+software EGL. The branch's **new code requires its own CI check** after push.
+
+- **PASS** isolated 4×4 image file roundtrip with non-grid-aligned depth and
+  alpha values: 8-bit PNG max abs normalized channel error **0.00196080**;
+  32-bit EXR max abs error **2.37e-8**. Independent reload via bpy image API.
+- **PASS** production `make_atlas(data=True)` with packed RGBA32 float EXR:
+  atlas file format, alpha occupancy, and file reload max error **0** for the
+  tested float32 values; production `make_atlas(data=False)` remains PNG.
+- **PASS** two-source High(32)+3 generation, packed color and depth atlases,
+  restore and no atlas leaks via `scripts/smoke_quality_bfa.py`.
+- **PASS** save and reopen of single-plane .blend without enabled add-on,
+  same four-view test scene. The saved last-camera image versus reopened
+  render had RGBA **maximum difference 0**, mean difference 0.
+- **T2 no meaningful gain yet**: sphere RGB MAE old PNG depth vs new float
+  EXR depth over diagonal/reverse/above/side was **2.7506→2.7511**,
+  **5.4490→5.4553**, **2.6897→2.6917**, **3.8940→3.8967** respectively.
+  Changes are near zero and not an improvement. Better multiview visibility,
+  silhouettes and PBR are still the key outstanding tasks.
+- **NOT RUN** hardware GPU memory/compiler benchmarking; EXR consumes more
+  memory than RGBA8 PNG and must be budgeted for large batches.
