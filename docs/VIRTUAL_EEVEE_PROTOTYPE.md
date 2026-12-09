@@ -62,7 +62,10 @@ better performance. A render completing does not prove visual correctness.
   seams, elongated silhouettes, face snapping, wrong color and alpha holes.
   **NOT RUN.** `scripts/qa_suzanne_eevee_bfa.py` now adds a
   `virtual3` dataset with per-view RGB, silhouette and orbit residual
-  comparisons against the earlier modes. Reject quality regressions.
+  comparisons against the earlier modes. Known-failing legacy modes are
+  reported but do not force the new candidate gate to fail. The JSON also
+  records view-by-view regression reasons versus `single_high`.
+  Reject quality regressions.
 - **T3–T5:** stress, hardware timing/export and original product A/B: NOT RUN.
 
 **This is independently derived reference math, not a reconstruction of an
