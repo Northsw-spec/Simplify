@@ -33,6 +33,9 @@ try:
     settings.render_samples=8
     settings.depth_quality='CUSTOM'
     settings.depth_steps=32
+    # Historical 37-texture shader-budget test must not inherit new defaults.
+    settings.multiview_steps=0
+    settings.use_layered_visibility=False
     settings.depth_refine_steps=3
     assert bpy.ops.simplify.generate()=={'FINISHED'}
     proxies=[o for o in bpy.context.selected_objects if o.get('simplify_kind')]

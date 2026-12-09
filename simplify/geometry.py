@@ -52,14 +52,19 @@ def make_material(image):
     image_node.location = (-150, 100)
     links.new(mux.outputs['Color'], image_node.inputs['Vector'])
 
-    surface = nodes.new('ShaderNodeBsdfPrincipled')
-    surface.location = (140, 80)
-    surface.inputs['Roughness'].default_value = 0.9
-    links.new(image_node.outputs['Color'], surface.inputs['Base Color'])
-    links.new(image_node.outputs['Alpha'], surface.inputs['Alpha'])
+    # Captures already contain EEVEE beauty lighting. Principled doubles the
+    # lighting and darkens / specularly distorts crossing atlas cards.
+    emission = nodes.new('ShaderNodeEmission')
+    emission.location = (140, 80)
+    links.new(image_node.outputs['Color'], emission.inputs['Color'])
+    transparent = nodes.new('ShaderNodeBsdfTransparent')
+    mix = nodes.new('ShaderNodeMixShader')
+    links.new(image_node.outputs['Alpha'], mix.inputs[0])
+    links.new(transparent.outputs['BSDF'], mix.inputs[1])
+    links.new(emission.outputs['Emission'], mix.inputs[2])
     output = nodes.new('ShaderNodeOutputMaterial')
     output.location = (500, 80)
-    links.new(surface.outputs['BSDF'], output.inputs['Surface'])
+    links.new(mix.outputs[0], output.inputs['Surface'])
     return material
 
 

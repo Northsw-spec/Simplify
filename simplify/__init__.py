@@ -7,7 +7,7 @@ Install this entire 'simplify' directory as a traditional Blender add-on.
 bl_info = {
     'name': 'Simplify: Impostor Cards (Experimental)',
     'author': 'Simplify contributors',
-    'version': (0, 3, 11),
+    'version': (0, 3, 12),
     'blender': (3, 5, 0),
     'location': '3D View > Sidebar (N) > Simplify',
     'description': 'Generate six-view impostors with crossed-card and experimental volumetric modes',

@@ -8,9 +8,9 @@ class SIMPLIFY_PG_settings(bpy.types.PropertyGroup):
     geometry_mode: EnumProperty(
         name='Geometry / Shader',
         description='Choose an experimental single-card volumetric shader or the older 3-card baseline',
-        items=[('TRIPLANAR', 'Three cards (baseline)', 'Three crossed textured cards'),
-               ('SINGLE', 'Single card (experimental)', 'Perspective ray/cuboid shader; requires an active scene camera')],
-        default='TRIPLANAR',
+        items=[('TRIPLANAR', 'Legacy three cards (NOT visually correct)', 'Legacy overlapping cards; fails Suzanne orbit quality'),
+               ('SINGLE', 'Single card (experimental, preferred)', 'Perspective depth impostor; still fails strict Suzanne orbit quality')],
+        default='SINGLE',
     )
     tile_resolution: EnumProperty(
         name='Tile Resolution',
@@ -45,8 +45,8 @@ class SIMPLIFY_PG_settings(bpy.types.PropertyGroup):
     )
     multiview_steps: IntProperty(
         name='Experimental 3-View Correction',
-        description='Check orthographic XYZ depth consistency after primary ray hit; 0 disables',
-        default=0, min=0, max=4,
+        description='Check orthographic XYZ depth consistency after primary ray hit; raises GPU cost',
+        default=2, min=0, max=4,
     )
     capture_secondary_depth: BoolProperty(
         name='Capture Hidden Depth (Experimental)',
@@ -55,8 +55,8 @@ class SIMPLIFY_PG_settings(bpy.types.PropertyGroup):
     )
     use_layered_visibility: BoolProperty(
         name='Experimental Depth Interval Guard',
-        description="Use second surface G/B to reject ray hits behind the view's second surface; experimental",
-        default=False,
+        description="Use second surface G/B to reject hits behind the view's second surface; improved Suzanne and torus fixtures, still experimental",
+        default=True,
     )
     warn_thin_features: BoolProperty(
         name='Diagnose Thin Details',
@@ -120,7 +120,8 @@ class SIMPLIFY_PT_main(bpy.types.Panel):
         layout.separator()
         if settings.geometry_mode == 'SINGLE':
             layout.label(text='Single plane: camera required', icon='INFO')
-            layout.label(text='Depth POC: expensive, not final PBR')
+            layout.label(text='Suzanne orbit still fails fidelity gate', icon='ERROR')
+            layout.label(text='Depth POC: not yet final PBR')
         else:
-            layout.label(text='3 intersecting cards (baseline)', icon='INFO')
+            layout.label(text='Crossed cards distort complex meshes', icon='ERROR')
         layout.label(text='Single-plane parallax / PBR planned')
