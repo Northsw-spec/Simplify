@@ -8,9 +8,10 @@ class SIMPLIFY_PG_settings(bpy.types.PropertyGroup):
     geometry_mode: EnumProperty(
         name='Geometry / Shader',
         description='Choose an experimental single-card volumetric shader or the older 3-card baseline',
-        items=[('TRIPLANAR', 'Legacy three cards (NOT visually correct)', 'Legacy overlapping cards; fails Suzanne orbit quality'),
-               ('SINGLE', 'Single card (experimental, preferred)', 'Perspective depth impostor; still fails strict Suzanne orbit quality')],
-        default='SINGLE',
+        items=[('VIRTUAL3', 'Virtual 3-plane (research)', 'One card, three analytic virtual projections, no depth march; not visually verified'),
+               ('TRIPLANAR', 'Legacy physical three cards', 'Crossed cards distort complex meshes'),
+               ('SINGLE', 'Legacy ray/depth experiment', 'Expensive, incomplete ray-box / depth-march comparison')],
+        default='VIRTUAL3',
     )
     tile_resolution: EnumProperty(
         name='Tile Resolution',
@@ -118,10 +119,14 @@ class SIMPLIFY_PT_main(bpy.types.Panel):
         column.operator('simplify.join', icon='AUTOMERGE_ON')
         column.operator('simplify.restore', icon='LOOP_BACK')
         layout.separator()
-        if settings.geometry_mode == 'SINGLE':
-            layout.label(text='Single plane: camera required', icon='INFO')
+        if settings.geometry_mode == 'VIRTUAL3':
+            layout.label(text='Virtual3: research, EEVEE NOT verified', icon='ERROR')
+            layout.label(text='One sample, no alpha-hole fallback or true depth')
+            layout.label(text='Scene camera tracking only; no viewport orbit')
+        elif settings.geometry_mode == 'SINGLE':
+            layout.label(text='Legacy depth path: camera required', icon='INFO')
             layout.label(text='Suzanne orbit still fails fidelity gate', icon='ERROR')
             layout.label(text='Depth POC: not yet final PBR')
         else:
             layout.label(text='Crossed cards distort complex meshes', icon='ERROR')
-        layout.label(text='Single-plane parallax / PBR planned')
+        layout.label(text='True PBR / displaced billboard not yet verified')

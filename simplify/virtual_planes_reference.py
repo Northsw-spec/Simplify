@@ -80,3 +80,30 @@ def sort_nearest_intersections(ray_origin, ray_direction, faces,
                                     zip(hit['point'],ray_origin)))
             result.append(hit)
     return sorted(result,key=lambda hit:(hit['distance'],hit['face']))
+
+def nearest_three_virtual_projection(fragment_point, ray_direction,
+                                     half_extent=0.5):
+    """Pure-Python oracle for the independent VIRTUAL3 shader candidate rule.
+
+    Fragment and viewer-to-fragment direction share the source frame. The
+    three faces are viewer-facing axes. This does not resolve alpha holes or
+    represent true mesh occlusion.
+    """
+    point, direction = _vector(fragment_point), _vector(ray_direction)
+    if not isfinite(half_extent) or half_extent <= 0:
+        raise ValueError('invalid half extent')
+    candidates = []
+    for axis, letter in enumerate('XYZ'):
+        d = direction[axis]
+        if abs(d) <= 1e-5:
+            continue
+        face = ('NEG_' if d > 0 else 'POS_') + letter
+        _normal, right, up = FACE_BASIS[face]
+        plane = half_extent if d < 0 else -half_extent
+        t = (plane - point[axis]) / d
+        hit = tuple(point[i] + t * direction[i] for i in range(3))
+        u = 0.5 + sum(h*r for h,r in zip(hit,right))/(2*half_extent)
+        v = 0.5 + sum(h*r for h,r in zip(hit,up))/(2*half_extent)
+        if -1e-6 < u < 1.000001 and -1e-6 < v < 1.000001:
+            candidates.append({'face':face,'uv':(u,v),'t':t,'axis':axis})
+    return min(candidates, key=lambda x:(x['t'],x['axis'])) if candidates else None

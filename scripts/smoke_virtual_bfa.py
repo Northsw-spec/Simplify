@@ -1,0 +1,51 @@
+"""Target Bforartists 3.5.1 node-graph / minimal EEVEE creation smoke.
+
+Run only with the actual Bforartists binary:
+  bforartists -b --factory-startup --python-exit-code 1 --python scripts/smoke_virtual_bfa.py
+This is structural T1, NOT a pixel-fidelity or full-orbit test.
+"""
+import pathlib
+import sys
+
+import bpy
+from mathutils import Matrix
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+from simplify.virtual_planes_nodes import make_virtual_planes_material
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+scene.render.engine = 'BLENDER_EEVEE'
+image = bpy.data.images.new('Virtual3 Fixture', width=4, height=4, alpha=True)
+image.pixels = [1.0, 0.2, 0.1, 1.0] * 16
+anchor = bpy.data.objects.new('Virtual3 Reference', None)
+scene.collection.objects.link(anchor)
+mat = make_virtual_planes_material(image, anchor, Matrix.Identity(4).to_quaternion(), 0, 1, 4)
+textures = [node for node in mat.node_tree.nodes if node.type == 'TEX_IMAGE']
+assert len(textures) == 1, 'Expected exactly one color atlas image node'
+assert textures[0].image == image
+assert mat['simplify_projection_method'] == 'VIRTUAL3'
+assert len(mat.node_tree.links) > 0
+mesh = bpy.data.meshes.new('Fixture Quad')
+mesh.from_pydata([(-1, -1, 0), (1, -1, 0), (1, 1, 0), (-1, 1, 0)],
+                 [], [(0, 1, 2, 3)])
+mesh.materials.append(mat)
+quad = bpy.data.objects.new('Fixture Card', mesh)
+scene.collection.objects.link(quad)
+camera_data = bpy.data.cameras.new('Fixture Camera')
+camera = bpy.data.objects.new('Fixture Camera', camera_data)
+scene.collection.objects.link(camera)
+camera.location = (0, 0, 4)
+camera_data.type = 'ORTHO'
+camera_data.ortho_scale = 2
+scene.camera = camera
+track = quad.constraints.new('TRACK_TO')
+track.target = camera
+track.track_axis = 'TRACK_Z'
+track.up_axis = 'UP_Y'
+scene.render.resolution_x = 32
+scene.render.resolution_y = 32
+scene.render.resolution_percentage = 100
+scene.render.image_settings.file_format = 'PNG'
+bpy.ops.render.render(write_still=False)
+print('SIMPLIFY_VIRTUAL3_SMOKE_OK — structural graph and 32px EEVEE render; no fidelity assertion')

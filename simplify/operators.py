@@ -97,7 +97,7 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
 
     bl_idname = 'simplify.generate'
     bl_label = 'Generate Impostors'
-    bl_description = 'Six-view Eevee render; three physical cards; shared atlas'
+    bl_description = 'Six-view Eevee capture; selected experimental impostor material'
     bl_options = {'REGISTER', 'UNDO'}
 
     @classmethod
@@ -119,7 +119,8 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
             self.report({'ERROR'}, 'Unhide source objects for rendering before generating')
             return {'CANCELLED'}
         settings = context.scene.simplify_settings
-        single = settings.geometry_mode == 'SINGLE'
+        single = settings.geometry_mode in {'SINGLE', 'VIRTUAL3'}
+        virtual3 = settings.geometry_mode == 'VIRTUAL3'
         if single and context.scene.camera is None:
             self.report({'ERROR'}, 'Single plane requires an active scene camera')
             return {'CANCELLED'}
@@ -133,6 +134,7 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
         image = None
         depth_image = None
         projection_methods = []
+        depth_layer_count = 0
         preflight = []
         material = None
         proxies = []
@@ -140,7 +142,11 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
             tiles, frames = capture_sources(context, sources, resolution,
                                             settings.render_samples)
             image = make_atlas(tiles, resolution)
-            if single:
+            if single and virtual3:
+                # The minimal shader uses only the beauty atlas, not depth or
+                # heavyweight preflight. Existing depth modes remain opt-in.
+                projection_methods = ['VIRTUAL3'] * len(sources)
+            elif single:
                 depth_layer_count = 2 if (settings.capture_secondary_depth or
                                           settings.use_layered_visibility) else 1
                 depth_tiles = capture_depths(sources, frames, resolution,

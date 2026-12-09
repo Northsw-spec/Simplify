@@ -1,0 +1,51 @@
+# Independent VIRTUAL3 EEVEE baseline (PR #1, research)
+
+**Status:** Implemented as an opt-in analytic/3-plane shader prototype.
+There is **no claim of direct source/code parity with Thomas R. Murphy**.
+The source audit is in [BCON26_SOURCE_AUDIT.md](BCON26_SOURCE_AUDIT.md).
+The original depth ray marcher remains accessible in **Legacy ray/depth
+experiment** for comparison. No change to `main`.
+
+## What differs
+
+- A single physical card remains camera-tracked by a Blender `TRACK_TO`
+  constraint. True shader-based camera-facing displacement, user-perspective
+  orbit tracking and nonuniform/negative-scale validation are **NOT SOLVED**.
+- A stable per-source anchor defines `[-0.5,+0.5]^3`. Geometry Incoming is
+  reversed and rotated into this source frame, then analytically intersected
+  against three viewer-facing axis planes.
+- Each candidate gets a bounded atlas UV and validity flag; the nearest
+  *valid virtual plane* is selected before **one Image Texture node**.
+- No depth texture is captured in VIRTUAL3 mode. No per-pixel ray marching,
+  extra BVH layers or secondary-depth correction are used. Beauty capture is
+  displayed with Emission to avoid double-lighting.
+
+### Limitations / reject gates
+
+This is *not* full volumetric reconstruction: alpha holes in the first
+selected view do not reveal another candidate; cutout silhouettes, concave
+occlusion, oblique distortion, proximity, shadows and PBR can fail. The
+coordinate derivation assumes the shader's Geometry Incoming convention
+observed in the project's specific AppImage; target BFA runtime must verify.
+A graph containing one Image Texture node does not prove one GPU fetch or
+better performance. A render completing does not prove visual correctness.
+
+## Tests
+
+- **T0 mathematical reference:** `python -m unittest discover -s tests -v`.
+  New tests compare 2,000 deterministic interior rays with the independent
+  slab/AABB entry oracle and cover six axis orientations.
+- **T1 Bforartists:** `bforartists -b --factory-startup --python-exit-code 1
+  --python scripts/smoke_virtual_bfa.py`. Checks shader construction,
+  one atlas node, and a 32px EEVEE render. **NOT RUN in current environment.**
+- **T2 image fidelity (BLOCKING):** generate one VIRTUAL3 impostor of the six-
+  color cube, Suzanne, rotated ellipsoid and thin/transparent objects; compare
+  original and proxy at front, 35, 40, 45, 50, 55 degrees and 360-degree
+  orbit, including user-perspective and different camera distances. Look for
+  seams, elongated silhouettes, face snapping, wrong color and alpha holes.
+  **NOT RUN.** Reject if qualitative or quantitative results regress.
+- **T3–T5:** stress, hardware timing/export and original product A/B: NOT RUN.
+
+**This is independently derived reference math, not a reconstruction of an
+undisclosed production graph.** Source: BCON26 *Imposter Syndrome* talk and
+official product docs listed in source audit.

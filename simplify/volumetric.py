@@ -392,10 +392,15 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
         anchor.hide_render = True
         anchor.hide_set(True)
 
-        material = make_volumetric_material(image, depth_image, anchor, rotation,
-                                            source_index, source_count, resolution,
-                                            projection_method, depth_steps, refine_steps, fusion_steps,
-                                            layer_window)
+        if projection_method == 'VIRTUAL3':
+            from .virtual_planes_nodes import make_virtual_planes_material
+            material = make_virtual_planes_material(
+                image, anchor, rotation, source_index, source_count, resolution)
+        else:
+            material = make_volumetric_material(image, depth_image, anchor, rotation,
+                                                source_index, source_count, resolution,
+                                                projection_method, depth_steps, refine_steps,
+                                                fusion_steps, layer_window)
         mesh = bpy.data.meshes.new('Simplify_SinglePlane_' + source.name)
         # Full side >= sqrt(3)*cuboid width so all corner rays may intersect.
         mesh.from_pydata([(-1, -1, 0), (1, -1, 0),
@@ -411,13 +416,14 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
         track.up_axis = 'UP_Y'
         proxy['simplify_anchor'] = anchor.name
         proxy['simplify_source'] = source.name
-        proxy['simplify_kind'] = 'SINGLE_RAYBOX_POC'
+        proxy['simplify_kind'] = ('SINGLE_VIRTUAL3_POC' if projection_method == 'VIRTUAL3'
+                                  else 'SINGLE_RAYBOX_POC')
         proxy['simplify_projection_method'] = projection_method
         proxy['simplify_depth_steps'] = depth_steps if projection_method == 'DEPTH_MARCH' else 0
         proxy['simplify_refine_steps'] = refine_steps if projection_method == 'DEPTH_MARCH' else 0
         proxy['simplify_multiview_steps'] = fusion_steps if projection_method == 'DEPTH_MARCH' else 0
         proxy['simplify_layer_window'] = bool(layer_window and projection_method == 'DEPTH_MARCH')
-        proxy['simplify_version'] = '0.3.8'
+        proxy['simplify_version'] = '0.3.9' if projection_method == 'VIRTUAL3' else '0.3.8'
         return proxy
     except Exception:
         if proxy is not None:
