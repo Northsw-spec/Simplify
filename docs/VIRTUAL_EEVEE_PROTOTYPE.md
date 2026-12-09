@@ -71,3 +71,20 @@ better performance. A render completing does not prove visual correctness.
 **This is independently derived reference math, not a reconstruction of an
 undisclosed production graph.** Source: BCON26 *Imposter Syndrome* talk and
 official product docs listed in source audit.
+
+## Bforartists 3.5.1 empirical correction: center-aligned blending
+
+The first actual EEVEE orbit render on the target binary decisively rejected
+the earlier nearest-cube-face VIRTUAL3: worst Suzanne silhouette IoU 0.146,
+RGB MAE 23.539. Captured renders visibly showed three cube walls. Smoke
+tests proved only that the shader rendered and Generate/Restore worked.
+
+CENTER_BLEND_1 replaces nearest cube-face selection with 3 perspective-ray
+intersections against the THREE planes through the source CENTER. Each
+candidate reads the same beauty atlas via its own Image Texture node,
+with signed-axis selection, tile-specific UV bounds, camera-ray angular
+weights (absolute direction to the 8th power), and premultiplied-alpha
+color fusion. It still uses ONE physical billboard mesh and ONE packed
+beauty atlas. There are THREE texture nodes; do not claim one fetch.
+No depth-aware occlusion, ghost suppression or exact Murphy replication
+is claimed. Suzanne real EEVEE quality gate remains authoritative.

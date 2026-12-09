@@ -1,8 +1,12 @@
-"""Lightweight three-virtual-plane EEVEE research material.
+"""Continuous three-axis impostor projection for Bforartists 3.5.1 EEVEE.
 
-Independent BCON26-inspired derivation, NOT Murphy's proprietary shader.
-Three virtual projections precede ONE beauty-atlas lookup. No depth
-marching, alpha-hole fallback, relighting/PBR or shader-driven billboard.
+Research candidate, NOT Thomas Murphy's unpublished material. A previous
+nearest-cube-face shader visibly rendered three box walls around Suzanne.
+Here all three candidate captures are projected through the SAME center
+plane in source space and mixed smoothly by the camera-ray direction.
+No cube-face geometry is drawn. This sacrifices depth/occlusion accuracy:
+six orthographic views cannot reconstruct all intermediate silhouettes.
+The candidate must pass real orbit image-quality tests before release.
 """
 
 import bpy
@@ -13,7 +17,7 @@ from .shader_math import MathGraph
 
 def make_virtual_planes_material(image, anchor, source_rotation, source_index,
                                  source_count, resolution):
-    """Select the nearest in-bounds virtual face in a source-normalized cube."""
+    """Project three axis views through origin, blend color by premultiplied alpha."""
     material = bpy.data.materials.new('Simplify Virtual3 %03d' % source_index)
     try:
         material.use_nodes = True
@@ -46,15 +50,30 @@ def make_virtual_planes_material(image, anchor, source_rotation, source_index,
         p = [position.outputs[axis] for axis in 'XYZ']
         d = [direction.outputs[axis] for axis in 'XYZ']
 
-        candidates = []
+        columns, rows = atlas_grid(6 * source_count, resolution)
+        inset = .5 / float(resolution)
+        usable = 1.0 - 2.0 * inset
+        weighted_colors = []
+        weighted_alphas = []
+        raw_weights = []
+
         for axis in range(3):
             dd = d[axis]
             negative_face = f('GREATER_THAN', dd, 0.0)
             outward = f('SUBTRACT', 1.0, f('MULTIPLY', 2.0, negative_face))
+            absolute = f('ABSOLUTE', dd)
+            # At 45 degrees two views contribute equally; near each axis,
+            # the correct view dominates. Crucially, no nearest-face switch.
+            weight = f('POWER', absolute, 8.0)
+            raw_weights.append(weight)
             safe = f('MULTIPLY', f('SIGN', f('ADD', dd, 1e-8)),
-                              f('MAXIMUM', f('ABSOLUTE', dd), 1e-5))
-            t = f('DIVIDE', f('SUBTRACT', f('MULTIPLY', .5, outward), p[axis]), safe)
-            hit = [f('ADD', p[i], f('MULTIPLY', t, d[i])) for i in range(3)]
+                              f('MAXIMUM', absolute, 1e-5))
+            # The capture is centered on the source. Align the three images
+            # to the SAME view ray at their central planes, not at the cube's
+            # outer faces (which produced visible box edges).
+            t = f('DIVIDE', f('MULTIPLY', -1.0, p[axis]), safe)
+            hit = [f('ADD', p[i], f('MULTIPLY', t, d[i]))
+                   for i in range(3)]
             if axis == 0:
                 u = f('SUBTRACT', .5, f('MULTIPLY', outward, hit[2]))
                 v = f('ADD', .5, hit[1])
@@ -64,59 +83,67 @@ def make_virtual_planes_material(image, anchor, source_rotation, source_index,
             else:
                 u = f('ADD', .5, f('MULTIPLY', outward, hit[0]))
                 v = f('ADD', .5, hit[1])
-            within_u = f('MULTIPLY', f('GREATER_THAN', u, -1e-6),
-                        f('LESS_THAN', u, 1.000001))
-            within_v = f('MULTIPLY', f('GREATER_THAN', v, -1e-6),
-                        f('LESS_THAN', v, 1.000001))
-            valid = f('MULTIPLY', f('GREATER_THAN', f('ABSOLUTE', dd), 1e-5),
-                      f('MULTIPLY', within_u, within_v))
-            masked_t = f('ADD', f('MULTIPLY', valid, t),
-                         f('MULTIPLY', f('SUBTRACT', 1.0, valid), 1e6))
-            face_index = f('ADD', 2.0 * axis, negative_face)
-            candidates.append((u, v, masked_t, valid, face_index))
 
-        (_, _, tx, vx, _), (_, _, ty, vy, _), (_, _, tz, vz, _) = candidates
-        choose_x = f('MULTIPLY', vx,
-            f('MULTIPLY', f('LESS_THAN', tx, f('ADD', ty, 1e-7)),
-                            f('LESS_THAN', tx, f('ADD', tz, 1e-7))))
-        choose_y = f('MULTIPLY', vy,
-            f('MULTIPLY', f('SUBTRACT', 1.0, choose_x),
-                            f('LESS_THAN', ty, f('ADD', tz, 1e-7))))
-        choose_z = f('MULTIPLY', vz,
-            f('SUBTRACT', f('SUBTRACT', 1.0, choose_x), choose_y))
-        weights = (choose_x, choose_y, choose_z)
-
-        def selected(index):
-            parts = [f('MULTIPLY', w, candidate[index])
-                     for w, candidate in zip(weights, candidates)]
-            return f('ADD', parts[0], f('ADD', parts[1], parts[2]))
-
-        source_u, source_v, face_index = selected(0), selected(1), selected(4)
-        tile = f('ADD', 6 * source_index, face_index)
-        columns, rows = atlas_grid(6 * source_count, resolution)
-        col = f('MODULO', tile, float(columns))
-        row = f('FLOOR', f('DIVIDE', tile, float(columns)))
-        inset, usable = .5 / resolution, 1.0 - 1.0 / resolution
-        atlas_u = f('DIVIDE', f('ADD', col,
-                       f('ADD', inset, f('MULTIPLY', source_u, usable))),
+            # CLIP is only applied at the WHOLE-atlas border. Therefore we
+            # must mask each tile individually to avoid neighboring face
+            # colors bleeding into a different projection.
+            in_u = f('MULTIPLY', f('GREATER_THAN', u, 0.0),
+                     f('LESS_THAN', u, 1.0))
+            in_v = f('MULTIPLY', f('GREATER_THAN', v, 0.0),
+                     f('LESS_THAN', v, 1.0))
+            valid = f('MULTIPLY', f('MULTIPLY', in_u, in_v),
+                      f('GREATER_THAN', absolute, 1e-5))
+            clamped_u = f('MINIMUM', 1.0, f('MAXIMUM', 0.0, u))
+            clamped_v = f('MINIMUM', 1.0, f('MAXIMUM', 0.0, v))
+            tile = f('ADD', 6 * source_index,
+                     f('ADD', 2.0 * axis, negative_face))
+            col = f('MODULO', tile, float(columns))
+            row = f('FLOOR', f('DIVIDE', tile, float(columns)))
+            atlas_u = f('DIVIDE', f('ADD', col,
+                       f('ADD', inset, f('MULTIPLY', clamped_u, usable))),
                        float(columns))
-        atlas_v = f('DIVIDE', f('ADD', row,
-                       f('ADD', inset, f('MULTIPLY', source_v, usable))),
+            atlas_v = f('DIVIDE', f('ADD', row,
+                       f('ADD', inset, f('MULTIPLY', clamped_v, usable))),
                        float(rows))
-        uv = nodes.new('ShaderNodeCombineXYZ')
-        links.new(atlas_u, uv.inputs['X'])
-        links.new(atlas_v, uv.inputs['Y'])
-        sample = nodes.new('ShaderNodeTexImage')
-        sample.image = image
-        sample.interpolation = 'Linear'
-        sample.extension = 'CLIP'
-        sample.label = 'One atlas lookup AFTER choosing virtual face'
-        links.new(uv.outputs[0], sample.inputs['Vector'])
+            uv = nodes.new('ShaderNodeCombineXYZ')
+            links.new(atlas_u, uv.inputs['X'])
+            links.new(atlas_v, uv.inputs['Y'])
+            sample = nodes.new('ShaderNodeTexImage')
+            sample.image = image
+            sample.interpolation = 'Linear'
+            sample.extension = 'CLIP'
+            sample.label = 'Source atlas: axis %s, shared image' % 'XYZ'[axis]
+            links.new(uv.outputs[0], sample.inputs['Vector'])
+            weighted_alpha = f('MULTIPLY', weight,
+                               f('MULTIPLY', valid, sample.outputs['Alpha']))
+            weighted_alphas.append(weighted_alpha)
+            rgb = nodes.new('ShaderNodeVectorMath')
+            rgb.operation = 'SCALE'
+            links.new(sample.outputs['Color'], rgb.inputs[0])
+            links.new(weighted_alpha, rgb.inputs[3])
+            weighted_colors.append(rgb.outputs[0])
 
-        visible = f('MAXIMUM', choose_x, f('MAXIMUM', choose_y, choose_z))
-        alpha = f('MULTIPLY', visible, sample.outputs['Alpha'])
+        sum_alpha = f('ADD', weighted_alphas[0],
+                      f('ADD', weighted_alphas[1], weighted_alphas[2]))
+        sum_weight = f('ADD', raw_weights[0],
+                       f('ADD', raw_weights[1], raw_weights[2]))
+        alpha = f('DIVIDE', sum_alpha, f('MAXIMUM', sum_weight, 1e-8))
+        add_color_01 = nodes.new('ShaderNodeVectorMath')
+        add_color_01.operation = 'ADD'
+        links.new(weighted_colors[0], add_color_01.inputs[0])
+        links.new(weighted_colors[1], add_color_01.inputs[1])
+        add_color_012 = nodes.new('ShaderNodeVectorMath')
+        add_color_012.operation = 'ADD'
+        links.new(add_color_01.outputs[0], add_color_012.inputs[0])
+        links.new(weighted_colors[2], add_color_012.inputs[1])
+        unpremultiply = nodes.new('ShaderNodeVectorMath')
+        unpremultiply.operation = 'SCALE'
+        links.new(add_color_012.outputs[0], unpremultiply.inputs[0])
+        inverse_alpha = f('DIVIDE', 1.0, f('MAXIMUM', sum_alpha, 1e-8))
+        links.new(inverse_alpha, unpremultiply.inputs[3])
+
         emission = nodes.new('ShaderNodeEmission')
-        links.new(sample.outputs['Color'], emission.inputs['Color'])
+        links.new(unpremultiply.outputs[0], emission.inputs['Color'])
         transparent = nodes.new('ShaderNodeBsdfTransparent')
         mixed = nodes.new('ShaderNodeMixShader')
         links.new(alpha, mixed.inputs[0])
@@ -126,7 +153,8 @@ def make_virtual_planes_material(image, anchor, source_rotation, source_index,
         links.new(mixed.outputs[0], output.inputs['Surface'])
         material['simplify_mode'] = 'SINGLE_VIRTUAL3_POC'
         material['simplify_projection_method'] = 'VIRTUAL3'
-        material['simplify_color_texture_nodes'] = 1
+        material['simplify_color_texture_nodes'] = 3
+        material['simplify_projection_revision'] = 'CENTER_BLEND_1'
         return material
     except Exception:
         bpy.data.materials.remove(material)

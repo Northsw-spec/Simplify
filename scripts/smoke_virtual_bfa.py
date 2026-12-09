@@ -43,8 +43,8 @@ anchor = bpy.data.objects.new('Virtual3 Reference', None)
 scene.collection.objects.link(anchor)
 mat = make_virtual_planes_material(image, anchor, Matrix.Identity(4).to_quaternion(), 0, 1, resolution)
 textures = [node for node in mat.node_tree.nodes if node.type == 'TEX_IMAGE']
-assert len(textures) == 1, 'Expected exactly one color atlas image node'
-assert textures[0].image == image
+assert len(textures) == 3, 'Expected three color samplers of one shared atlas image'
+assert all(node.image == image for node in textures)
 assert mat['simplify_projection_method'] == 'VIRTUAL3'
 assert len(mat.node_tree.links) > 0
 mesh = bpy.data.meshes.new('Fixture Quad')
@@ -115,7 +115,7 @@ try:
     assert proxy.get('simplify_projection_method') == 'VIRTUAL3'
     assert source.hide_render and source.hide_get()
     assert len([node for node in proxy.active_material.node_tree.nodes
-                if node.type == 'TEX_IMAGE']) == 1
+                if node.type == 'TEX_IMAGE']) == 3
     assert proxy.get('simplify_depth_layers', -1) == 0
     assert bpy.ops.simplify.restore() == {'FINISHED'}
     assert not source.hide_render and not source.hide_get()
