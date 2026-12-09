@@ -40,6 +40,22 @@ class VirtualProjectionTests(unittest.TestCase):
             for a, b in zip(actual['uv'], expected[1]):
                 self.assertAlmostEqual(a, b, places=7)
 
+    def test_interior_off_axis_perspective_changes_uv(self):
+        # A non-axial ray must shift the UV on the selected virtual plane.
+        hit = ref.nearest_three_virtual_projection((0.25, 0, 0), (0.1, 0, -1))
+        self.assertEqual(hit['face'], 'POS_Z')
+        self.assertAlmostEqual(hit['uv'][0], .70)
+        self.assertAlmostEqual(hit['uv'][1], .50)
+
+    def test_virtual3_is_cube_entry_not_real_mesh_visibility(self):
+        point = (.15, .20, .10)
+        direction = (-.3, -.5, -1)
+        candidate = ref.nearest_three_virtual_projection(point, direction)
+        entry = projection.ray_box_hit(point, direction)
+        self.assertEqual(candidate['face'], entry[0])
+        self.assertNotIn('sampled_alpha', candidate)
+        self.assertNotIn('physical_depth', candidate)
+
     def test_nonfinite_and_zero_direction(self):
         self.assertIsNone(ref.nearest_three_virtual_projection((0, 0, 0), (0, 0, 0)))
         with self.assertRaises(ValueError):

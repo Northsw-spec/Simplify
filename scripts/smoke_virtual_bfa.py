@@ -90,5 +90,38 @@ with tempfile.TemporaryDirectory(prefix='simplify_virtual3_') as output:
                 face, 'wrong virtual face / atlas color', rgba, face_colors[index])
         finally:
             bpy.data.images.remove(result)
-print('SIMPLIFY_VIRTUAL3_SMOKE_OK — 6 axis-view EEVEE colors and single-lookup graph')
 
+# Integration exercise: full public Generate/Restore path and asset ownership.
+import simplify
+bpy.ops.object.select_all(action='DESELECT')
+bpy.ops.mesh.primitive_cube_add()
+source = bpy.context.object
+source.name = 'Virtual3 Generate Restore Fixture'
+source.hide_render = False
+source.hide_set(False)
+simplify.register()
+try:
+    settings = scene.simplify_settings
+    settings.geometry_mode = 'VIRTUAL3'
+    settings.tile_resolution = '128'
+    settings.render_samples = 8
+    settings.warn_thin_features = False
+    settings.abort_on_thin_risk = False
+    camera.location = (4, -5, 3)
+    camera.rotation_euler = (-camera.location).to_track_quat('-Z', 'Y').to_euler()
+    assert bpy.ops.simplify.generate() == {'FINISHED'}
+    proxy = bpy.context.view_layer.objects.active
+    assert proxy.get('simplify_kind') == 'SINGLE_VIRTUAL3_POC'
+    assert proxy.get('simplify_projection_method') == 'VIRTUAL3'
+    assert source.hide_render and source.hide_get()
+    assert len([node for node in proxy.active_material.node_tree.nodes
+                if node.type == 'TEX_IMAGE']) == 1
+    assert proxy.get('simplify_depth_layers', -1) == 0
+    assert bpy.ops.simplify.restore() == {'FINISHED'}
+    assert not source.hide_render and not source.hide_get()
+    assert not any(obj.get('simplify_owned_anchor') for obj in bpy.data.objects)
+    assert not any(img.get('simplify_owned_atlas') for img in bpy.data.images)
+finally:
+    simplify.unregister()
+
+print('SIMPLIFY_VIRTUAL3_SMOKE_OK — six EEVEE colors + Generate/Restore')

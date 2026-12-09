@@ -7,11 +7,11 @@ from bpy.props import BoolProperty, EnumProperty, IntProperty
 class SIMPLIFY_PG_settings(bpy.types.PropertyGroup):
     geometry_mode: EnumProperty(
         name='Geometry / Shader',
-        description='Choose an experimental single-card volumetric shader or the older 3-card baseline',
+        description='Compare virtual research projection against existing depth and crossed-card modes',
         items=[('VIRTUAL3', 'Virtual 3-plane (research)', 'One card, three analytic virtual projections, no depth march; not visually verified'),
                ('TRIPLANAR', 'Legacy physical three cards', 'Crossed cards distort complex meshes'),
                ('SINGLE', 'Legacy ray/depth experiment', 'Expensive, incomplete ray-box / depth-march comparison')],
-        default='VIRTUAL3',
+        default='SINGLE',
     )
     tile_resolution: EnumProperty(
         name='Tile Resolution',

@@ -102,6 +102,7 @@ simplify.register()
 try:
     render_suite('original')
     sets = (
+        ('virtual3','VIRTUAL3',0,False),
         ('baseline','TRIPLANAR',0,False),
         ('single_default','SINGLE',0,False),
         ('single_high','SINGLE',2,True),
@@ -122,6 +123,11 @@ try:
         settings.use_layered_visibility = guard
         settings.warn_thin_features = False
         assert bpy.ops.simplify.generate() == {'FINISHED'}
+        if mode == 'VIRTUAL3':
+            proxy = bpy.context.view_layer.objects.active
+            assert proxy.get('simplify_projection_method') == 'VIRTUAL3'
+            assert len([n for n in proxy.active_material.node_tree.nodes
+                        if n.type == 'TEX_IMAGE']) == 1
         render_suite(kind)
         assert bpy.ops.simplify.restore() == {'FINISHED'}
     report = {}

@@ -6,6 +6,21 @@ The source audit is in [BCON26_SOURCE_AUDIT.md](BCON26_SOURCE_AUDIT.md).
 The original depth ray marcher remains accessible in **Legacy ray/depth
 experiment** for comparison. No change to `main`.
 
+## Critical scope and mathematical equivalence
+
+For a ray through a point inside the normalized cube, choosing the
+nearest in-bounds plane among three viewer-facing axis planes is
+mathematically equivalent to the entry face of a ray/AABB intersection.
+The 2,000-ray tests confirm this limited fact. Therefore the current
+VIRTUAL3 mode **does not establish a novel visibility or depth solution**.
+It does NOT prove recreation of Murphy's length-sort or shader-displacement
+formulation. This is a cheap isolated research baseline, not a finished
+BCON26 implementation.
+
+Until real Bforartists renders meet the fidelity gates, VIRTUAL3 is
+explicitly opt-in. The previously rendered (also imperfect) SINGLE mode
+remains the new-scene default. Neither mode is release-ready.
+
 ## What differs
 
 - A single physical card remains camera-tracked by a Blender `TRACK_TO`
@@ -38,13 +53,16 @@ better performance. A render completing does not prove visual correctness.
 - **T1 Bforartists:** `bforartists -b --factory-startup --python-exit-code 1
   --python scripts/smoke_virtual_bfa.py`. Checks shader construction, one atlas node and six color-coded axis-view
   32px EEVEE renders (PNG center-pixel color/alpha assertions). This does **not**
-  validate off-axis fidelity. **NOT RUN in current environment.**
+  validate off-axis fidelity. The smoke also tests Generate/Restore,
+  no depth layers and owned-resource cleanup. **NOT RUN in current environment.**
 - **T2 image fidelity (BLOCKING):** generate one VIRTUAL3 impostor of the six-
   color cube, Suzanne, rotated ellipsoid and thin/transparent objects; compare
   original and proxy at front, 35, 40, 45, 50, 55 degrees and 360-degree
   orbit, including user-perspective and different camera distances. Look for
   seams, elongated silhouettes, face snapping, wrong color and alpha holes.
-  **NOT RUN.** Reject if qualitative or quantitative results regress.
+  **NOT RUN.** `scripts/qa_suzanne_eevee_bfa.py` now adds a
+  `virtual3` dataset with per-view RGB, silhouette and orbit residual
+  comparisons against the earlier modes. Reject quality regressions.
 - **T3–T5:** stress, hardware timing/export and original product A/B: NOT RUN.
 
 **This is independently derived reference math, not a reconstruction of an
