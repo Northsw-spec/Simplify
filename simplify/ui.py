@@ -80,7 +80,7 @@ class SIMPLIFY_PT_main(bpy.types.Panel):
             column.prop(settings, 'depth_refine_steps')
             column.prop(settings, 'multiview_steps')
             column.label(text='%d texture nodes for DEPTH_MARCH' %
-                         estimated_total_texture_nodes(steps, settings.depth_refine_steps))
+                         estimated_total_texture_nodes(steps, settings.depth_refine_steps, settings.multiview_steps))
             if steps >= 64:
                 column.label(text='High shader/GPU cost: experimental', icon='ERROR')
         column.separator()

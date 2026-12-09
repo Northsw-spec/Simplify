@@ -41,7 +41,10 @@ def validate_refinement_steps(steps):
     return steps
 
 
-def estimated_total_texture_nodes(march_steps, refine_steps):
-    """Number of depth and color Image Texture nodes in depth-march mode."""
+def estimated_total_texture_nodes(march_steps, refine_steps, multiview_steps=0):
+    """Depth + color texture nodes, including optional three-view correction."""
     validate_refinement_steps(refine_steps)
-    return estimated_texture_nodes(march_steps) + refine_steps
+    if (isinstance(multiview_steps, bool) or not isinstance(multiview_steps, int)
+            or not 0 <= multiview_steps <= 4):
+        raise ValueError('Multiview correction iterations must be 0..4')
+    return estimated_texture_nodes(march_steps) + refine_steps + 3*multiview_steps

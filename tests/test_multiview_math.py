@@ -65,3 +65,17 @@ class MultiViewMathTests(unittest.TestCase):
 
 if __name__=='__main__':
     unittest.main()
+
+
+class MultiViewBudgetTests(unittest.TestCase):
+    def test_texture_budget_with_correction(self):
+        spec=importlib.util.spec_from_file_location('simplify_quality_budget',
+                 ROOT/'simplify'/'quality.py')
+        q=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(q)
+        self.assertEqual(q.estimated_total_texture_nodes(32,3,0),37)
+        self.assertEqual(q.estimated_total_texture_nodes(32,3,2),43)
+        self.assertEqual(q.estimated_total_texture_nodes(32,3,4),49)
+        for invalid in (-1,5,True,1.2):
+            with self.assertRaises(ValueError):
+                q.estimated_total_texture_nodes(32,3,invalid)

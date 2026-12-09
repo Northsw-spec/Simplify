@@ -225,3 +225,9 @@ software EGL. The branch's **new code requires its own CI check** after push.
 
 This is local test evidence; the GitHub commit's CI is separate. Mode OFF
 by default. See docs/MULTIVIEW_EXPERIMENT.md.
+
+- **Extra v0.3.6 quality-budget regression:** 44/44 Python tests PASS in
+  the local revised test copy; the UI now includes the 3×iteration
+  multiview sampling cost, rather than incorrectly showing only the
+  baseline texture count. The current commit's exact runtime remains a
+  separate verification gate.

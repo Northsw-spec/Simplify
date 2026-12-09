@@ -55,7 +55,7 @@ and the result is NOT production-quality.
 - Baseline 32+3: **1056 shader nodes and 37 Image Texture nodes** in
   the locally tested shader graph.
 - Experimental 32+3+2: **1270 nodes and 43 Image Texture nodes**.
-- 43/43 pure Python tests passed on local source.
+- 44/44 pure Python tests passed on the updated local source.
 - Two-source Bforartists smoke passed, including atlas cleanup/Restore.
 - Saved single-plane .blend with multi-view material re-rendered with
   **zero RGBA pixel difference** after reopening without the add-on.
