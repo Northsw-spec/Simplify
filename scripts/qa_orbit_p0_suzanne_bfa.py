@@ -126,7 +126,7 @@ try:
     proxy = bpy.context.view_layer.objects.active
     assert proxy.get('simplify_kind') == 'SINGLE_ORBIT_POC'
     assert len(proxy.data.polygons) == 1
-    assert proxy.active_material['simplify_projection_revision'] == 'POLE_CANONICAL_REPROJECT_3'
+    assert proxy.active_material['simplify_projection_revision'] == 'PERSPECTIVE_REPROJECT_4'
     render('orbit')
     assert bpy.ops.simplify.restore() == {'FINISHED'}
     orig = {k:rgba_bytes(OUT/('original_%s.png'%k)) for k in poses}
