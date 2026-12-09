@@ -12,7 +12,7 @@ import sys
 import tempfile
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Vector, Quaternion
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
@@ -24,6 +24,7 @@ from simplify.orbit import (AZIMUTH_COUNT,ELEVATION_COUNT,VIEWS_PER_SOURCE,
                             orbit_basis)
 from simplify.volumetric import make_volumetric_proxy
 from simplify.operators import _remove_proxy
+from simplify.quality_metrics import midpoint_visible_rgba_mae
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene
@@ -64,8 +65,22 @@ data_tiles=[]
 for elev in range(ELEVATION_COUNT):
     for az in range(AZIMUTH_COUNT):
         _,_,out=orbit_basis(rotation,az,elev)
-        rgba=(.5+.25*out.x,.5+.25*out.y,.5+.25*out.z,1.)
-        data_tiles.append(array('f',rgba)*(resolution*resolution))
+        # Unlike a solid-color tile, a spatially asymmetric marker
+        # detects wrong capture roll, UV twists and discontinuities.
+        # The smooth RGB gradients encode both local pixel coordinates
+        # and continuous world-view direction.
+        tile=array('f')
+        for ty in range(resolution):
+            v=(ty+.5)/resolution
+            for tx in range(resolution):
+                u=(tx+.5)/resolution
+                tile.extend((
+                    .24+.32*u+.23*out.x+.08*u*v,
+                    .24+.32*v+.23*out.y+.08*u*(1.-v),
+                    .32+.17*u*(1.-v)+.15*out.z,
+                    1.0,
+                ))
+        data_tiles.append(tile)
 image=make_atlas(data_tiles,resolution)
 right,up,out=orbit_basis(rotation,0,4)
 positions,hits=bake_position_tile(
@@ -106,6 +121,7 @@ try:
             matrix_before=tuple(tuple(v for v in row) for row in proxy.matrix_world)
             center_colors={}
             alpha_masks={}
+            rendered_bytes={}
             for az,el in (
                     (0,4),(9,4),(18,4),(27,4),
                     (0,0),(0,8),(9,8),(18,0),(35,4),(0,4),
@@ -137,10 +153,13 @@ try:
                     # Every view must retain the SAME filled screen
                     # coverage, not just an opaque center pixel.
                     xs,ys=loaded.size
-                    alphas=tuple(loaded.pixels[i*4+3]
-                                 for i in range(xs*ys))
+                    full=array('f',[0.0])*(xs*ys*4)
+                    loaded.pixels.foreach_get(full)
+                    frame=bytes(max(0,min(255,round(value*255)))
+                                for value in full)
+                    rendered_bytes[(az,el)]=frame
                     alpha_masks[(az,el)]=frozenset(
-                        i for i,v in enumerate(alphas) if v>=.5)
+                        i for i in range(xs*ys) if frame[i*4+3]>=128)
                 finally:
                     bpy.data.images.remove(loaded)
             first_mask=alpha_masks[(0,4)]
@@ -163,13 +182,64 @@ try:
                 assert delta < .05, (
                     'Visible hard color jump across direction boundary',
                     mode,left,right,delta)
+            # Measure visible RGB premultiplied by alpha; the source
+            # atlas is asymmetric, so this catches roll-flips that
+            # uniform angular color tiles cannot reveal.
+            triplets=(
+                ((35.98,4),(0,4),(0.02,4),'azimuth seam'),
+                ((4.98,4),(5,4),(5.02,4),'azimuth tile boundary'),
+                ((0,7.99),(0,8),(0,8.01),'north pole'),
+                ((0,-0.01),(0,0),(0,0.01),'south pole'),
+            )
+            for before,mid,after,label in triplets:
+                motion=midpoint_visible_rgba_mae(
+                    rendered_bytes[before],rendered_bytes[mid],
+                    rendered_bytes[after])
+                print('STATIC_ENVELOPE_ASYMMETRIC_TRANSITION',
+                      mode,label,motion,flush=True)
+                assert motion['visible_rgba_mae'] < 2.0, (
+                    'Abrupt visible texture/alpha pop at angular boundary',
+                    mode,label,motion)
+
+            # At the POLE the camera itself may roll with nearly no
+            # position change. Ensure shader projection tracks the roll,
+            # again using an asymmetric texture rather than solid color.
+            rolls={}
+            for roll_degrees in (-.2,0.,.2):
+                aim(0,8)
+                camera.rotation_quaternion=(
+                    camera.rotation_quaternion @ Quaternion(
+                        (0.0,0.0,1.0),math.radians(roll_degrees)))
+                bpy.context.view_layer.update()
+                assert tuple(tuple(v for v in row)
+                             for row in proxy.matrix_world)==matrix_before
+                path=Path(workdir)/('%s_roll_%+05.1f.png'%(
+                    mode,roll_degrees))
+                scene.render.filepath=str(path)
+                bpy.ops.render.render(write_still=True)
+                roll_image=bpy.data.images.load(
+                    str(path),check_existing=False)
+                try:
+                    vals=array('f',[0.0])*(64*64*4)
+                    roll_image.pixels.foreach_get(vals)
+                    rolls[roll_degrees]=bytes(
+                        max(0,min(255,round(value*255))) for value in vals)
+                finally:
+                    bpy.data.images.remove(roll_image)
+            roll_motion=midpoint_visible_rgba_mae(
+                rolls[-.2],rolls[0.],rolls[.2])
+            print('STATIC_ENVELOPE_POLAR_ROLL_TRANSITION',mode,
+                  roll_motion,flush=True)
+            assert roll_motion['visible_rgba_mae'] < 2.0, (
+                'Abrupt texture change on camera-only polar roll',
+                mode,roll_motion)
             assert (abs(center_colors[(0,4)][0]-
                         center_colors[(18,4)][0])>.15),(
                 'Camera-directed source view selection did not change',mode)
             proxy.hide_render=True
             proxy.hide_set(True)
             print('STATIC_ENVELOPE_EEVEE_PASS',mode,
-                  '23 camera directions incl dense seam/pole probes, 6 fixed faces',
+                  '23 directions + 3 polar rolls, asymmetric UV atlas, 6 fixed faces',
                   'source XYZ hits',hits,flush=True)
 finally:
     for proxy in proxies:
