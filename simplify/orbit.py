@@ -167,10 +167,21 @@ def make_orbit_material(image, center, source_rotation,
         delta.operation = 'SUBTRACT'
         links.new(camera_origin.outputs['Vector'], delta.inputs[0])
         delta.inputs[1].default_value = tuple(center)
+        view_back = nodes.new('ShaderNodeVectorTransform')
+        view_back.vector_type = 'VECTOR'
+        view_back.convert_from = 'CAMERA'
+        view_back.convert_to = 'WORLD'
+        view_back.inputs['Vector'].default_value = (0., 0., 1.)
         rotate = nodes.new('ShaderNodeVectorRotate')
         rotate.rotation_type = 'EULER_XYZ'
         rotate.inputs['Rotation'].default_value = source_rotation.inverted().to_euler()
-        links.new(delta.outputs['Vector'], rotate.inputs['Vector'])
+        # Perspective captures depend on the viewer-to-object position.
+        # Orthographic capture rays are parallel: the viewing ORIENTATION
+        # selects the visible source direction, even if position is fixed.
+        # This also follows free orthographic VIEW_3D rotations without a
+        # Python tracker or camera translation.
+        links.new((delta.outputs['Vector'] if capture_perspective
+                   else view_back.outputs['Vector']), rotate.inputs['Vector'])
         norm = nodes.new('ShaderNodeVectorMath')
         norm.operation = 'NORMALIZE'
         links.new(rotate.outputs['Vector'], norm.inputs[0])
@@ -225,11 +236,9 @@ def make_orbit_material(image, center, source_rotation,
             # follow the viewport when it is freely orbited.
             # Unlike a CPU-tracked quad, Q is computed per shading pixel
             # for the current actual render view and requires NO timer.
-            view_back = nodes.new('ShaderNodeVectorTransform')
-            view_back.vector_type = 'VECTOR'
-            view_back.convert_from = 'CAMERA'
-            view_back.convert_to = 'WORLD'
-            view_back.inputs['Vector'].default_value = (0., 0., 1.)
+            # Reuse the camera-backwards WORLD direction already used for
+            # orthographic view selection. This is a true VECTOR transform,
+            # not Camera->World POINT(0,0,0) used by perspective capture.
             envelope_rel = nodes.new('ShaderNodeVectorMath')
             envelope_rel.operation = 'SUBTRACT'
             links.new(geometry.outputs['Position'], envelope_rel.inputs[0])

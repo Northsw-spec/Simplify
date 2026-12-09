@@ -10,6 +10,7 @@ on:
       - scripts/smoke_orbit_positions_bfa.py
       - scripts/smoke_orbit_xyz_bfa.py
       - scripts/smoke_orbit_envelope_bfa.py
+      - scripts/smoke_orbit_ortho_bfa.py
       - scripts/qa_orbit_xyz_ab_bfa.py
       - scripts/qa_suzanne_eevee_bfa.py
       - scripts/qa_orbit_p0_suzanne_bfa.py
@@ -95,6 +96,13 @@ jobs:
           xvfb-run -a -s '-screen 0 1280x720x24' \
             "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
             --python scripts/smoke_orbit_envelope_bfa.py
+      - name: Orthographic orbit follows view orientation with fixed camera position
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/smoke_orbit_ortho_bfa.py
       - name: Suzanne 310/320-degree actual ORBIT versus ORBIT_XYZ A/B in real EEVEE
         shell: bash
         run: |
