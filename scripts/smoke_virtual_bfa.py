@@ -12,15 +12,20 @@ from mathutils import Matrix
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from simplify.virtual_planes_nodes import make_virtual_planes_material
+from simplify.layout import atlas_grid
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.render.engine = 'BLENDER_EEVEE'
-image = bpy.data.images.new('Virtual3 Fixture', width=4, height=4, alpha=True)
-image.pixels = [1.0, 0.2, 0.1, 1.0] * 16
+resolution = 16  # atlas_grid's minimum supported tile size
+columns, rows = atlas_grid(6, resolution)
+image = bpy.data.images.new('Virtual3 Fixture',
+                            width=columns * resolution,
+                            height=rows * resolution, alpha=True)
+image.pixels = [1.0, 0.2, 0.1, 1.0] * (image.size[0] * image.size[1])
 anchor = bpy.data.objects.new('Virtual3 Reference', None)
 scene.collection.objects.link(anchor)
-mat = make_virtual_planes_material(image, anchor, Matrix.Identity(4).to_quaternion(), 0, 1, 4)
+mat = make_virtual_planes_material(image, anchor, Matrix.Identity(4).to_quaternion(), 0, 1, resolution)
 textures = [node for node in mat.node_tree.nodes if node.type == 'TEX_IMAGE']
 assert len(textures) == 1, 'Expected exactly one color atlas image node'
 assert textures[0].image == image
