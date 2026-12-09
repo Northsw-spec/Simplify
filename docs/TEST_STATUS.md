@@ -13,7 +13,8 @@
 | T1 | Save and reopen a generated single-plane `.blend` with add-on disabled and render unchanged | Supplied Bforartists AppImage | **PASS**, reopened image difference: max 0, mean 0 over RGBA |
 | T2 | Six-face color-coded emissive cube with four orbit views: reference vs Single | EEVEE, 360×360, 8 capture samples, 16 scene samples, white composite, software EGL | **PARTIAL**: face orientation fixed, visible edges/alpha artifacts remain |
 | T2 | Mean absolute difference over composite RGB pixels (0–255) | Diagonal/reverse/above/side | **0.84 / 1.01 / 1.42 / 0.75** after also removing the 10% virtual-cube/capture-size mismatch (formerly 3.82 / 5.11 / 2.27 / 1.87) |
-| T2 | Transparent foliage, concave mesh, nonuniform scaling, close-up | Target environment | **NOT RUN** |
+| T2 | Rotated nonuniformly scaled sphere, six color regions, four orbit viewpoints | EEVEE, 360×360, software EGL, Single | **FAIL**: detached duplicate projections/ghost silhouettes; color-composite RGB MAE **11.77 / 18.71 / 11.43 / 15.01** (diagonal/reverse/above/side) |
+| T2 | Transparent foliage, concave mesh, close-up | Target environment | **NOT RUN** |
 | T3 | Cancellation, injected failures, many-object stress, GUI interactions | Target environment | **NOT RUN** |
 | T4 | GPU/VRAM/draw call benchmarks, engine exports | Target engines/hardware | **NOT RUN** |
 | T5 | Pixel-exact parity with original Nacho Time add-on | Licensed original reference | **NOT RUN** |
@@ -26,6 +27,10 @@
 5. The CLI may return exit status 0 even after Python traceback unless `--python-exit-code 1` is used. Include this flag in all runtime test commands.
 
 6. The capture frame was previously 10% larger than the virtual cuboid that effectively represented the source. Aligning the capture extent with the cube reduced color-edge mismatch substantially on a symmetric six-color cube; nonuniform objects still need a separate per-axis depth/bounds design.
+
+## Newly confirmed blocker from non-cubic geometry
+
+A rotated UV sphere scaled (1.0, 0.65, 1.3) renders **incorrectly** in SINGLE_RAYBOX_POC. Some viewpoints show two disconnected textured patches and a floating intermediate edge, because projected orthographic captures are sampled on a virtual cube without depth-aware compositing. Fixing ray direction and capture extent was necessary but **not sufficient** for arbitrary meshes. Requirement F-005/F-006 remains **FAILED** for this fixture. Do not mark the single-plane shader feature complete or merge the PR as production-ready. Reproduce with `scripts/visual_sphere_bfa.py` and compare against `scripts/visual_bfa.py` cube control.
 
 ## Remaining critical limitations
 - The single-card shader intersects a **virtual cube**, not the source's full depth field. Removing the 10% capture margin eliminated most cube edge seams, but non-cubic geometry, edge filtering and near-field perspective remain unverified.
