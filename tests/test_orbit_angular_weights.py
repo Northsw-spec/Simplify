@@ -53,8 +53,11 @@ class AngularWeightTests(unittest.TestCase):
         h=1e-6
         self.assertAlmostEqual(m.angular_smoothstep(0),0)
         self.assertAlmostEqual(m.angular_smoothstep(1),1)
-        self.assertLess(m.angular_smoothstep(h)/h,3e-6)
-        self.assertLess((1-m.angular_smoothstep(1-h))/h,3e-6)
+        # Exact slope at each endpoint is zero; the forward finite
+        # difference is O(h), with ~1e-10 float rounding in (1-f(1-h)).
+        # Do not mistake roundoff for a real C1 discontinuity.
+        self.assertLess(m.angular_smoothstep(h)/h,4e-6)
+        self.assertLess((1-m.angular_smoothstep(1-h))/h,4e-6)
 
     def test_bad_values_are_rejected(self):
         for az,elev in ((float('nan'),0.),(0.,float('inf')),(0.,91.)):
