@@ -1,5 +1,16 @@
 # Independent VIRTUAL3 EEVEE baseline (PR #1, research)
 
+> **Current actual Bforartists 3.5.1 verdict (2026-12-09):** Every candidate
+> still fails the full Suzanne gate. The best isolated alternate
+> `ORBIT` candidate (36×9 perspective captures, 4-neighbor alpha-weighted
+> interpolation) yields worst silhouette IoU **0.97817** (needs 0.980),
+> RGB MAE **2.96977** (passes 3.0), orbit residual **3.11962**
+> (needs at most 2.0). See [current TEST_STATUS.md](TEST_STATUS.md).
+> Default `SINGLE` remains experimental and PR #1 stays Draft.
+> The historical VIRTUAL3 reference description below documents the first
+> rejected candidate; it is **not** the current ORBIT implementation.
+
+
 **Status:** Implemented as an opt-in analytic/3-plane shader prototype.
 There is **no claim of direct source/code parity with Thomas R. Murphy**.
 The source audit is in [BCON26_SOURCE_AUDIT.md](BCON26_SOURCE_AUDIT.md).

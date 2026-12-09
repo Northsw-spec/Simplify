@@ -1,4 +1,45 @@
-# CURRENT validation – v0.3.0 (2026-12-09)
+# CURRENT validation — Draft PR #1, Bforartists 3.5.1 only (2026-12-09)
+
+**Not release-ready.** This section records the actual Bforartists 3.5.1
+GitHub Actions runs on Ubuntu/Xvfb/Mesa and overrides the older historical
+headings below. It does NOT claim working viewport User Perspective, perfect
+silhouettes, accurate occlusion, shader-performance parity or Murphy code parity.
+`main` is unchanged.
+
+- **T0 PASS:** commit `1a1de9dd` source validation, 104/104 Python
+  unit tests, syntax compilation, ZIP packaging and archive integrity.
+  GitHub run [48237678658](https://github.com/Northsw-spec/Simplify/actions/runs/48237678658).
+- **T1 PASS:** official Bforartists v3.5.1 Linux binary SHA256-checked,
+  the six atlas-face color EEVEE renders, Generate/Restore and owned resource
+  cleanup on the branch. This does **not** establish appearance fidelity.
+- **T2 FAIL (blocking):** actual seven-view Suzanne EEVEE orbit check at
+  0°, 35°, 40°, 45°, 50°, 55°, 90°. The strict test needs RGB MAE <= 3,
+  silhouette IoU >= 0.980 and temporal residual MAE <= 2.0 for ALL views.
+  GitHub run [48237678679](https://github.com/Northsw-spec/Simplify/actions/runs/48237678679),
+  including PNGs and `metrics.json` as its evidence artifact.
+
+| Candidate | Worst silhouette IoU (higher better) | Worst RGB MAE (lower better) | Worst temporal residual (lower better) | Outcome |
+|---|---:|---:|---:|---|
+| VIRTUAL3 nearest cube-face | 0.146 | 23.539 | 15.388 | FAIL: virtual cube walls |
+| VIRTUAL3 center-plane 3-view blend | 0.697 | 11.908 | 6.395 | FAIL: double facial features |
+| ORBIT 24×6 orthographic nearest | 0.896 | 6.778 | 7.195 | FAIL: camera mismatch |
+| ORBIT 36×9 perspective nearest | 0.922 | 3.651 | 3.958 | FAIL: view snapping |
+| **ORBIT 36×9 perspective 4-neighbor blend** | **0.97817** | **2.96977** | **3.11962** | **FAIL: blur/ghosting between captures** |
+| Legacy SINGLE high-depth | 0.93117 | 3.50953 | 5.13015 | FAIL: stretched/corrupt features |
+
+**Important:** The last ORBIT mode is substantially better visually and uses
+one physical card and one packed atlas, but makes four atlas texture samples
+and captures 324 viewpoints at 256px per capture. It is an alternative
+opt-in prototype rather than the original six-view Murphy method. Mid-angle
+captures visibly crossfade misaligned geometry at 35°/45°/55°. Further
+threshold tweaking cannot restore missing geometric correspondence.
+Depth-/surface-aware view reprojection and user-perspective tracking are
+still unresolved. Full 360° GUI/hardware and camera-distance stress is
+not run. Keep this PR **Draft**.
+
+---
+
+## Historical validation – v0.3.0 (2026-12-09)
 
 All results in this section were obtained with the **user-provided Bforartists 3.5.1 AppImage**, whose internal API reports Blender 3.6.0 Alpha, using software OpenGL EGL (not a GPU benchmark).
 
