@@ -153,12 +153,22 @@ simplify.register()
 try:
     source.hide_render=True
     source.hide_set(True)
-    for mode,name in (('ORBIT','baseline'),('ORBIT_XYZ','xyz')):
+    for mode,name in (
+        ('ORBIT','baseline'),
+        ('ORBIT_XYZ','xyz'),
+        ('ORBIT_ENVELOPE','envelope'),
+        ('ORBIT_XYZ_ENVELOPE','xyz_envelope'),
+    ):
         proxy=make_volumetric_proxy(
             source,(center,span,rotation),color_atlas,
             xyz_atlas if mode=='ORBIT_XYZ' else None,
             0,1,resolution,camera,mode,16)
-        assert len(proxy.data.polygons)==1
+        assert len(proxy.data.polygons)==(
+            6 if mode.endswith('ENVELOPE') else 1)
+        if mode.endswith('ENVELOPE'):
+            assert not proxy.constraints
+            assert proxy['simplify_kind']=='STATIC_ORBIT_ENVELOPE_POC'
+            assert proxy.active_material['simplify_static_ray_envelope']
         assert proxy['simplify_projection_method']==mode
         aim(r,u,o)
         _align(scene,camera.matrix_world.to_quaternion())
@@ -169,6 +179,9 @@ try:
     original=to_bytes(pixels(OUT/'original.png'))
     baseline=compare_rgba(original,to_bytes(pixels(OUT/'baseline.png')))
     xyz=compare_rgba(original,to_bytes(pixels(OUT/'xyz.png')))
+    envelope=compare_rgba(original,to_bytes(pixels(OUT/'envelope.png')))
+    xyz_envelope=compare_rgba(
+        original,to_bytes(pixels(OUT/'xyz_envelope.png')))
     report={
         'test':'real EEVEE two captures with actual ORBIT/ORBIT_XYZ shader',
         'render_engine':'BLENDER_EEVEE',
@@ -178,8 +191,14 @@ try:
         'other_322_captures':'reference values repeated; zero target weights',
         'baseline':baseline,
         'xyz':xyz,
+        'envelope':envelope,
+        'xyz_envelope':xyz_envelope,
         'delta_rgb_mae':xyz['rgb_mae']-baseline['rgb_mae'],
         'delta_silhouette_iou':xyz['silhouette_iou']-baseline['silhouette_iou'],
+        'envelope_delta_rgb':envelope['rgb_mae']-baseline['rgb_mae'],
+        'envelope_delta_iou':envelope['silhouette_iou']-baseline['silhouette_iou'],
+        'xyz_envelope_delta_rgb':xyz_envelope['rgb_mae']-xyz['rgb_mae'],
+        'xyz_envelope_delta_iou':xyz_envelope['silhouette_iou']-xyz['silhouette_iou'],
         'p0_360_orbit_verified':False,
     }
     (OUT/'metrics.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
@@ -187,5 +206,9 @@ try:
     # A research comparison must never be treated as an acceptance.
     assert math.isfinite(report['delta_rgb_mae'])
     assert math.isfinite(report['delta_silhouette_iou'])
+    for candidate in (envelope,xyz_envelope):
+        assert math.isfinite(candidate['rgb_mae'])
+        assert candidate['silhouette_iou']>=.97, (
+            'Static envelope clipped Suzanne at matched camera', candidate)
 finally:
     simplify.unregister()

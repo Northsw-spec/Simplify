@@ -105,9 +105,11 @@ try:
                 24 if 'XYZ' in mode else 4)
             matrix_before=tuple(tuple(v for v in row) for row in proxy.matrix_world)
             center_colors={}
+            alpha_masks={}
             for az,el in (
                     (0,4),(9,4),(18,4),(27,4),
-                    (0,0),(0,8),(9,8),(18,0),(35,4),(0,4)):
+                    (0,0),(0,8),(9,8),(18,0),(35,4),(0,4),
+                    (4,4),(5,4),(4,7),(4,1)):
                 aim(az,el)
                 current=tuple(tuple(v for v in row)
                               for row in proxy.matrix_world)
@@ -125,15 +127,30 @@ try:
                     assert pixel[3]>.85,(
                         'Missing ray envelope at center',mode,az,el,pixel)
                     center_colors[(az,el)]=pixel
+                    # Every view must retain the SAME filled screen
+                    # coverage, not just an opaque center pixel.
+                    xs,ys=loaded.size
+                    alphas=tuple(loaded.pixels[i*4+3]
+                                 for i in range(xs*ys))
+                    alpha_masks[(az,el)]=frozenset(
+                        i for i,v in enumerate(alphas) if v>=.5)
                 finally:
                     bpy.data.images.remove(loaded)
+            first_mask=alpha_masks[(0,4)]
+            for pose, mask in alpha_masks.items():
+                intersection=len(first_mask & mask)
+                union=len(first_mask | mask)
+                iou=intersection/union if union else 1.0
+                assert iou>.985, (
+                    'Static shell changed visible full-screen coverage',
+                    mode,pose,iou)
             assert (abs(center_colors[(0,4)][0]-
                         center_colors[(18,4)][0])>.15),(
                 'Camera-directed source view selection did not change',mode)
             proxy.hide_render=True
             proxy.hide_set(True)
             print('STATIC_ENVELOPE_EEVEE_PASS',mode,
-                  '10 camera directions, 6 fixed faces',
+                  '14 camera directions, 6 fixed faces',
                   'source XYZ hits',hits,flush=True)
 finally:
     for proxy in proxies:
