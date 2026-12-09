@@ -211,3 +211,37 @@ occlusion, close-up parallax, lighting, and continuous user-controlled
 free-viewport motion still need independent complete P0 acceptance.
 Keep EEVEE first, Cycles secondary, PR #1 Draft. Do not merge based
 only on this technical smoke.
+
+## Official four-way A/B after test fixture correction
+
+The original four-way test mistakenly passed no XYZ atlas to
+`ORBIT_XYZ_ENVELOPE`, making that result accidentally equal to
+`ORBIT_ENVELOPE`. Fixed the fixture with an explicit material assertion in
+commit `66aae12e`; official Bforartists EEVEE run
+[48414918256](https://github.com/Northsw-spec/Simplify/actions/runs/48414918256)
+then **PASSED ALL steps** and reported the following 128px, 315-degree
+Suzanne comparisons (real 310/320-degree color/XYZ captures; source mesh
+hidden during proxy renders):
+
+| Variant | White-composite RGB MAE | Silhouette IoU |
+|---|---:|---:|
+| Original ORBIT quad | 2.614851 | 0.982163 |
+| ORBIT_XYZ quad | 1.736870 | 0.982163 |
+| Static ORBIT_ENVELOPE | 2.614851 | 0.982163 |
+| Static **ORBIT_XYZ_ENVELOPE** | **1.737168** | **0.982163** |
+
+The stationary XYZ envelope reproduced the same 33.6% color improvement
+as rotating ORBIT_XYZ, with unchanged measured silhouette. This verifies
+one interpolation pose, NOT 360-degree orbit fidelity or viewer-distance
+independence. A separate local AppImage fixture produced RGB error 1.170
+but used different rendering/test arrangements: **prefer the official
+1.737168** as the reproducible regression baseline.
+
+A local source-vs-XYZ-envelope temporal triplet at **314.8°,315°,315.2°**
+showed premultiplied RGBA midpoint residual **0.16931** for original
+Suzanne and **0.03286** for the stationary XYZ envelope. The result is not
+proof of P0 (smoothing can reduce image-space residual). This span is now
+tested in the shared CI two-view test with exact source/candidate images,
+and the synthetic 23-pose envelope smoke checks alpha coverage and color
+continuity near azimuth seams and both poles. Full 360 free viewport remains
+a BLOCKING unresolved P0 gate.

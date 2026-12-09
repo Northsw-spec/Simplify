@@ -1,8 +1,9 @@
 """A/B real Bforartists EEVEE image comparison: both quad and static-envelope modes.
 
 Uses two genuine 128px EEVEE captures of Suzanne at azimuth 310/320 degrees
-and elevation 22.5 degrees. One target view is rendered at 315 degrees with
-both production single-card shader modes; source mesh is HIDDEN during both.
+and elevation 22.5 degrees. Four production shader variants are rendered
+at target 315 degrees, plus a 314.8/315/315.2-degree motion triplet for
+the static XYZ envelope; source mesh is HIDDEN during proxy renders.
 Other 322 atlas tiles contain repeated reference data, but have zero angular
 weight for the target direction. This keeps the test fast and geometrically
 meaningful without re-baking 324 color frames on each CI commit.
@@ -28,7 +29,7 @@ from simplify.orbit import orbit_basis, VIEWS_PER_SOURCE, AZIMUTH_COUNT
 from simplify.baked_correspondence import bake_position_tile
 from simplify.atlas import make_atlas
 from simplify.volumetric import make_volumetric_proxy
-from simplify.quality_metrics import compare_rgba
+from simplify.quality_metrics import compare_rgba, midpoint_visible_rgba_mae
 from simplify.view_tracking import _align
 
 OUT=ROOT/'qa_orbit_xyz_ab'
@@ -82,6 +83,17 @@ def aim(r,u,o):
     camera.rotation_quaternion=Matrix((r,u,o)).transposed().to_quaternion()
     bpy.context.view_layer.update()
 
+
+def aim_degrees(degrees):
+    """Continuous camera quaternion at chosen elevation, not a tile index."""
+    angle=math.radians(degrees)
+    el=math.radians(22.5)
+    right=Vector((-math.sin(angle), math.cos(angle), 0.0))
+    outward=Vector((math.cos(el)*math.cos(angle),
+                    math.cos(el)*math.sin(angle), math.sin(el)))
+    up=outward.cross(right)
+    aim(right,up,outward)
+
 def render(path):
     scene.render.filepath=str(path)
     bpy.ops.render.render(write_still=True)
@@ -105,6 +117,10 @@ o=Vector((math.cos(e)*math.cos(a),math.cos(e)*math.sin(a),math.sin(e)))
 u=o.cross(r)
 aim(r,u,o)
 render(OUT/'original.png')
+for target_az,name in ((314.8,'prev'),(315.2,'next')):
+    aim_degrees(target_az)
+    render(OUT/('original_%s.png'%name))
+aim(r,u,o)
 
 color_captures={}
 with tempfile.TemporaryDirectory(prefix='simplify_orbit_xyz_ab_') as workdir:
@@ -180,6 +196,17 @@ try:
         _align(scene,camera.matrix_world.to_quaternion())
         bpy.context.view_layer.update()
         render(OUT/(name+'.png'))
+        if mode=='ORBIT_XYZ_ENVELOPE':
+            original_matrix=tuple(tuple(v for v in row)
+                                  for row in proxy.matrix_world)
+            for target_az,tag in ((314.8,'prev'),(315.2,'next')):
+                aim_degrees(target_az)
+                _align(scene,camera.matrix_world.to_quaternion())
+                assert tuple(tuple(v for v in row)
+                             for row in proxy.matrix_world)==original_matrix, (
+                    'Static envelope moved during continuous orbit',target_az)
+                render(OUT/('xyz_envelope_%s.png'%tag))
+            aim(r,u,o)
         proxy.hide_render=True
         proxy.hide_set(True)
     original=to_bytes(pixels(OUT/'original.png'))
@@ -188,8 +215,16 @@ try:
     envelope=compare_rgba(original,to_bytes(pixels(OUT/'envelope.png')))
     xyz_envelope=compare_rgba(
         original,to_bytes(pixels(OUT/'xyz_envelope.png')))
+    original_motion=midpoint_visible_rgba_mae(
+        to_bytes(pixels(OUT/'original_prev.png')),
+        original,
+        to_bytes(pixels(OUT/'original_next.png')))
+    xyz_motion=midpoint_visible_rgba_mae(
+        to_bytes(pixels(OUT/'xyz_envelope_prev.png')),
+        to_bytes(pixels(OUT/'xyz_envelope.png')),
+        to_bytes(pixels(OUT/'xyz_envelope_next.png')))
     report={
-        'test':'real EEVEE two captures with actual ORBIT/ORBIT_XYZ shader',
+        'test':'real EEVEE two captures with four production shader variants',
         'render_engine':'BLENDER_EEVEE',
         'capture_azimuths':[310,320],
         'target_azimuth':315,'target_elevation':22.5,
@@ -205,6 +240,15 @@ try:
         'envelope_delta_iou':envelope['silhouette_iou']-baseline['silhouette_iou'],
         'xyz_envelope_delta_rgb':xyz_envelope['rgb_mae']-xyz['rgb_mae'],
         'xyz_envelope_delta_iou':xyz_envelope['silhouette_iou']-xyz['silhouette_iou'],
+        'temporal_probe':{
+            'view_azimuths':[314.8,315.0,315.2],
+            'source_visible_midpoint':original_motion,
+            'xyz_envelope_visible_midpoint':xyz_motion,
+            'excess_visible_rgba_mae':max(0.,
+                xyz_motion['visible_rgba_mae']-
+                original_motion['visible_rgba_mae']),
+            'purpose':'short angular local continuity diagnostic only',
+        },
         'p0_360_orbit_verified':False,
     }
     (OUT/'metrics.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
@@ -216,5 +260,12 @@ try:
         assert math.isfinite(candidate['rgb_mae'])
         assert candidate['silhouette_iou']>=.97, (
             'Static envelope clipped Suzanne at matched camera', candidate)
+    assert xyz_motion['visible_rgba_mae'] <= (
+        original_motion['visible_rgba_mae']+.5), (
+        'Unexplained visible jump at two-view midpoint',
+        original_motion, xyz_motion)
+    assert xyz_envelope['rgb_mae'] <= baseline['rgb_mae']+.15, (
+        'XYZ envelope lost its measured EEVEE image improvement',
+        baseline, xyz_envelope)
 finally:
     simplify.unregister()

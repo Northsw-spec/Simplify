@@ -109,13 +109,20 @@ try:
             for az,el in (
                     (0,4),(9,4),(18,4),(27,4),
                     (0,0),(0,8),(9,8),(18,0),(35,4),(0,4),
-                    (4,4),(5,4),(4,7),(4,1)):
+                    (4,4),(5,4),(4,7),(4,1),
+                    # 0.2-0.4 degree probes around azimuth seam,
+                    # interpolation bin boundaries and BOTH poles.
+                    (35.98,4),(0.02,4),
+                    (4.98,4),(5.02,4),
+                    (0,7.99),(0,8.01),
+                    (0,-0.01),(0,0.01),
+                    (18,7.99)):
                 aim(az,el)
                 current=tuple(tuple(v for v in row)
                               for row in proxy.matrix_world)
                 assert current==matrix_before,(
                     'Envelope moved during orbit',mode,az,el)
-                path=Path(workdir)/('%s_%02d_%02d.png'%(mode,az,el))
+                path=Path(workdir)/('%s_%06.2f_%06.2f.png'%(mode,az,el))
                 scene.render.filepath=str(path)
                 bpy.ops.render.render(write_still=True)
                 loaded=bpy.data.images.load(str(path),check_existing=False)
@@ -144,13 +151,25 @@ try:
                 assert iou>.985, (
                     'Static shell changed visible full-screen coverage',
                     mode,pose,iou)
+            # Keep all channels continuous across seams/poles when the
+            # source atlas holds a smooth analytical directional color.
+            for left,right in (
+                    ((35.98,4),(0.02,4)),
+                    ((4.98,4),(5.02,4)),
+                    ((0,7.99),(0,8.01)),
+                    ((0,-0.01),(0,0.01))):
+                delta=max(abs(a-b) for a,b in
+                          zip(center_colors[left],center_colors[right]))
+                assert delta < .05, (
+                    'Visible hard color jump across direction boundary',
+                    mode,left,right,delta)
             assert (abs(center_colors[(0,4)][0]-
                         center_colors[(18,4)][0])>.15),(
                 'Camera-directed source view selection did not change',mode)
             proxy.hide_render=True
             proxy.hide_set(True)
             print('STATIC_ENVELOPE_EEVEE_PASS',mode,
-                  '14 camera directions, 6 fixed faces',
+                  '23 camera directions incl dense seam/pole probes, 6 fixed faces',
                   'source XYZ hits',hits,flush=True)
 finally:
     for proxy in proxies:
