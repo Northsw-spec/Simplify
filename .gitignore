@@ -4,3 +4,5 @@ __pycache__/
 *.blend2
 *.zip
 .pytest_cache/
+
+visual_output/

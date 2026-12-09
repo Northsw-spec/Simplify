@@ -12,7 +12,7 @@
 | T1 | Two separate sources, shared atlas/material; Join→Restore; check no owned image leak | Supplied Bforartists AppImage | **PASS** after cleaning leftover zero-user meshes |
 | T1 | Save and reopen a generated single-plane `.blend` with add-on disabled and render unchanged | Supplied Bforartists AppImage | **PASS**, reopened image difference: max 0, mean 0 over RGBA |
 | T2 | Six-face color-coded emissive cube with four orbit views: reference vs Single | EEVEE, 360×360, 8 capture samples, 16 scene samples, white composite, software EGL | **PARTIAL**: face orientation fixed, visible edges/alpha artifacts remain |
-| T2 | Mean absolute difference over composite RGB pixels (0–255) | Diagonal/reverse/above/side | **3.82 / 5.11 / 2.27 / 1.87** after reversing Incoming ray and using unlit beauty shader |
+| T2 | Mean absolute difference over composite RGB pixels (0–255) | Diagonal/reverse/above/side | **0.84 / 1.01 / 1.42 / 0.75** after also removing the 10% virtual-cube/capture-size mismatch (formerly 3.82 / 5.11 / 2.27 / 1.87) |
 | T2 | Transparent foliage, concave mesh, nonuniform scaling, close-up | Target environment | **NOT RUN** |
 | T3 | Cancellation, injected failures, many-object stress, GUI interactions | Target environment | **NOT RUN** |
 | T4 | GPU/VRAM/draw call benchmarks, engine exports | Target engines/hardware | **NOT RUN** |
@@ -25,8 +25,10 @@
 4. Integration smoke test assumed the Bforartists distribution version equals `bpy.app.version[:2]`, and later read `proxy.name` after deleting the proxy. The guard now accepts the observed embedded 3.6-Alpha API, and the name is saved before Restore.
 5. The CLI may return exit status 0 even after Python traceback unless `--python-exit-code 1` is used. Include this flag in all runtime test commands.
 
+6. The capture frame was previously 10% larger than the virtual cuboid that effectively represented the source. Aligning the capture extent with the cube reduced color-edge mismatch substantially on a symmetric six-color cube; nonuniform objects still need a separate per-axis depth/bounds design.
+
 ## Remaining critical limitations
-- The single-card shader intersects a **virtual cube**, not the source's full depth field; even for a cube its silhouette and near-edge sampling can show visible white seams and perspective deviations.
+- The single-card shader intersects a **virtual cube**, not the source's full depth field. Removing the 10% capture margin eliminated most cube edge seams, but non-cubic geometry, edge filtering and near-field perspective remain unverified.
 - The captured image is an EEVEE **beauty** render, not unlit albedo. Emission avoids double-lighting but provides no correct PBR/shadows/reflections.
 - Camera constraint references the camera chosen at generation. Source bounds are approximated from original local bounding box, not reliable for every modifier/instance.
 - Full install/uninstall GUI manual test, negative/oblique scaling, depth editor, multi-slice, auto LOD, exports and representative asset benchmarks remain untested or unimplemented.

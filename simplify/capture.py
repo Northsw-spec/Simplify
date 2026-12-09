@@ -41,7 +41,12 @@ def object_frame(source):
     for axis in directions:
         projections = [point.dot(axis) for point in points]
         spans.append(max(projections) - min(projections))
-    side = max(max(spans) * 1.10, 0.01)
+    # Use a congruent virtual cube/capture extent. The former 10% margin
+    # placed every real object face inside the virtual volume and introduced
+    # clear seams where the ray-box shader sampled empty atlas margins.
+    # This still needs replacement with evaluated per-axis depth bounds for
+    # non-cubic sources and antialiased atlas padding in a later milestone.
+    side = max(max(spans), 0.01)
     return center, side, rotation
 
 
