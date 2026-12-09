@@ -1,12 +1,12 @@
 # MASTERPROMPT – Simplify
-**Version:** 1.0  
+**Version:** 1.1  
 **Datum:** 2026-12-09  
 **Projekt:** [Northsw-spec/Simplify](https://github.com/Northsw-spec/Simplify)  
 **Målplattform:** Bforartists **3.5.1** (baserad på Blender 3.5.1)  
 **Normativt styrdokument:** [STYRDOKUMENT.md](STYRDOKUMENT.md)  
 **Status:** Projektinstruktion för hela utvecklingen. Denna text är INTE ett påstående om att funktionerna redan finns.
 
-> **Primärt uppdrag:** Bygg, testa och dokumentera en komplett, robust, användbar och prestandaeffektiv impostor-add-on med projektnamnet **Simplify**, för **Bforartists 3.5.1**. Funktionsmässig och visuell trohet mot tekniken som demonstreras i Thomas R. Murphys föredrag *Imposter Syndrome – BCON26* är målbilden. Hitta inte på resultat eller påståenden om exakt likhet. Identifiera, återskapa och verifiera shaderns egentliga beteende, inte bara ett gränssnitt som liknar originalet.
+> **Primärt uppdrag:** Bygg, testa och dokumentera **Simplify** för **Bforartists 3.5.1** som en kvalitetsorienterad impostor-add-on med ambition att **överträffa Imposter Cards/BCON26 i bildkvalitet och funktionalitet**. Referensen är en **teknisk förebild och jämförelsebaslinje – inte en begränsning av shaderarkitektur, renderpass, textursamplingar, geometri, funktioner eller kvalitetsnivåer**. Välj självständigt de tekniker som ger högst verifierad korrekthet och kvalitet, även om de är väsentligt mer resurskrävande. Dokumentera prestandakostnaden, skydda användarens data och hävda aldrig uppmätt överlägsenhet utan reproducerbara jämförelser.
 
 ## 0. Instruktion till varje AI-agent, utvecklare och kodgranskare
 Du arbetar i detta repository med **STYRDOKUMENT.md som bindande produkt- och kvalitetskrav**. Läs detta dokument, styrdokumentet, relevant kod, öppna issues och aktuell PR innan du ändrar något. Tillämpa följande hierarki:
@@ -20,10 +20,21 @@ Du arbetar i detta repository med **STYRDOKUMENT.md som bindande produkt- och kv
 Om en ny uppgift strider mot ett uttryckligt projektkrav: dokumentera konflikten; ändra inte tyst målet. Fatta minsta säkra beslut när uppgiften är tillräckligt tydlig; avbryt endast när det finns en genuint blockerande oklarhet.
 
 ## 1. Icke förhandlingsbara mål
+
+### 1.0 Bindande kvalitetsmandat – beslutat av projektägaren 2026-12-09
+- **Mål: överträffa referensen, inte kopiera dess tekniska begränsningar.** BCON26 anger en användbar utgångspunkt, inte en övre gräns. Bättre rendering, fler funktioner och mer avancerade metoder är uttryckligen önskvärda.
+- **Kvalitet och korrekthet före låg samplingskostnad.** Fler atlasuppslag, djupsamplingar, renderpass, synvinklar, lager, shadernoder och beräkningssteg är tillåtna när de ger mätbar nytta. **Ett texturuppslag, ett draw call eller originalets antal samplingar är inga acceptanskrav.**
+- **Ingen arkitekturlåsning.** Återskapa originalets *eftersträvade visuella beteende* som jämförelse, men använd vid behov djupmedveten ray marching, adaptiv sampling, flervyefusion, multi-layer-depth, per-pixel-occlusion, förbättrad siluett, normal/PBR och självständigt framtagna algoritmer.
+- **Kvalitetsprofiler med kontroll.** Stöd snabba förhandsvisningar samt höga och användarstyrda kvaliteter. Den aktuella experimentella utvecklingsprofilen kan ha 8/16/32/64/96 och anpassat 4–128 djupsteg; **128 är en tillfällig implementationsgräns, inte produktens framtida tekniska tak**. Nya högre nivåer är tillåtna efter resurs- och kompatibilitetstest.
+- **Fler samplingar garanterar inte bättre bild.** Varje teknik-/kvalitetsförändring ska jämföras på samma scener, vinklar, avstånd och material: siluett, alpha, färg, djup, PBR, bildstabilitet och resurskostnad. Även kvalitetsregressioner i enstaka vinklar ska redovisas.
+- **Resurskontroller är fortfarande obligatoriska:** förutsägbar minnesanvändning, rimliga kompilerings- och rendergränser, progress/avbrytning och tydliga varningar vid extrema inställningar. Undvik obegränsad körning, krascher och tyst datakorruption; sänk inte kvaliteten godtyckligt för att efterlikna BCON26.
+- **Överträffa är ett verifieringsmål, inte ett faktapåstående.** Redovisa vilka definierade testfall, funktioner och mätningar som faktiskt visar en förbättring över referensen. Utan tillgänglig originalimplementation är den relativa förbättringen **inte verifierad**.
+
+
 - Leverera en **installerbar Python-add-on**, inte en fristående app eller ett Blender 4.x-plugin.
 - **Bforartists 3.5.1** är den obligatoriska målversionen. Dokumentation för andra Blender-versioner får inte användas som enda belägg för API-kompatibilitet.
 - **Single-Plane Volumetric Impostor** är kärnfunktionen. Enbart korsande plan eller vanliga 2D-billboards är **inte måluppfyllelse**.
-- Stöd sex ortografiska källvyer (+X, −X, +Y, −Y, +Z, −Z), perspektivkorrigerad rekonstruktion, korrekt synlig yta, djup, kameraposition och objekttransformer.
+- Stöd minst sex grundläggande ortografiska källvyer (+X, −X, +Y, −Y, +Z, −Z); extra vyer, adaptiva vinklar, djupskikt och renderpass är tillåtna och önskvärda när de förbättrar perspektivkorrigerad rekonstruktion, synliga ytor, djup, siluett och material.
 - Stöd separata **Single Plane**, **Tri-Planar** och **Six-Plane**-lägen; blanda aldrig ihop tre virtuella projektionsytor i en shader med tre faktiska mesh-plan.
 - Ska kunna fungera med PBR-data, bildatlas, flera objekt, materialdelning, förbättrat djup, depth editor, LOD, sammanfogning och planerad export. Alla funktioner prövas mot kravmatrisen.
 - Originalobjekt, ursprungsmaterial, sceninställningar och användarens arbete ska skyddas; operationer ska vara återställbara eller erbjuda dokumenterad explicit destruktiv åtgärd.
@@ -50,13 +61,13 @@ Om en ny uppgift strider mot ett uttryckligt projektkrav: dokumentera konflikten
 1. Förbered testmiljö i **Bforartists 3.5.1**; fastställ faktisk versionssträng, installeringsväg, `bpy`-beteende, renderingsmotor och kompatibla nodtyper. Dokumentera om en verklig körning inte kan utföras.
 2. Granska existerande prototyp i PR #1: den består av sexsidig RGBA-capture, gemensam atlas och **tre fysiska kort**. Behåll fungerande komponenter men *förväxla inte* prototypen med slutmålet.
 3. Definiera numeriskt stabila koordinatrum (lokal/world/camera), ray/plane-matematik, orientering av UV, perspektiv, normaler, icke-uniform/negativ skala samt bak- och framsidor.
-4. Implementera single-plane-projektion med upp till tre korrekta virtuella synliga sidor, urval/ordning och atlasuppslag. Mät bildresultat från många vinklar.
+4. Implementera och verifiera single-plane-projektion med korrekta djuprelationer, synliga ytor och atlasuppslag. Tre virtuella sidor är en referensteknik, **inte ett tak**; utöka till flervyefusion, adaptiv strålspårning och fler samplingar när enklare projektioner ger dubbelkonturer, urholkningar eller felaktiga siluetter. Mät bildresultat från många vinklar.
 5. Bevisa i riktig 3.5.1-app att ett texturerat, ett konkavt och ett icke-uniformt skalat objekt kan genereras, sparas, öppnas igen och återställas. Fixera orientation/alpha/occlusion-fel före nästa fas.
 
 ### P1 – material- och djupfidelitet
 6. Bygg renderpass/källsamling för albedo utan inbakad studio-belysning, alpha, normal, roughness, metallic, AO, emission samt djup med explicit färgrymd.
 7. Definiera versionssatt atlaslayout och shader-dataflöde; säkerställ kanalpackning, filtermarginal, mipmaps, korrekt linear/sRGB och inga läckor över atlasgränser.
-8. Implementera raycastbaserade djupgränser och fungerande Depth Editor för sex sidor samt valfri multi-slice/parallax.
+8. Implementera raycastbaserade djupgränser, djupmedveten flervyerekonstruktion, fungerande Depth Editor för sex sidor samt multi-slice/parallax och fler lager efter behov; optimera för korrekt ytordning och ocklusion, inte för ett lågt antal samplingar.
 9. Bygg separata Single-, Tri- och Six-Plane-varianter med korrekt fysik/geometri, PBR-beteende och kända begränsningar dokumenterade.
 
 ### P2 – produktionsflöde och prestanda
@@ -64,7 +75,7 @@ Om en ny uppgift strider mot ett uttryckligt projektkrav: dokumentera konflikten
 11. LOD som fungerar vid viewport, aktiv kamera, render och animation; robusta avståndsgränser och återställbara källmodeller.
 12. Join Impostors och effektiv mesh-/materialbatchning **utan** att blanda inkompatibla atlaser eller tappa objektdata.
 13. Asynkron eller separerad bakning först när korrekthet och återställning är säkrad; progress, cancel, resume och felrapportering.
-14. Mät GPU-tid, CPU-tid, draw calls, minne, geometrimängd och visuell avvikelse med likvärdiga inställningar.
+14. Mät GPU-tid, CPU-tid, draw calls, shaderkompilering, minne, geometrimängd och visuell avvikelse per kvalitetsprofil. **Prestanda ska vara transparent och kontrollerbar, inte ett skäl att underkänna verifierat högre bildkvalitet bara för att fler samplingar krävs.**
 
 ### P3 – export, paketering och färdigställande
 15. Implementera och verifiera nödvändiga målformat och shaderparitet för **Godot**, **Unity** och där tekniskt möjligt **UPBGE**. Ingen automatisk likställning mellan glTF och en fungerande custom shader.
@@ -80,6 +91,7 @@ Om en ny uppgift strider mot ett uttryckligt projektkrav: dokumentera konflikten
 - Temporära scener, objekt och filer ägs av en explicit jobblivscykel med städning även vid undantag/avbrott; tillåt aldrig tyst förlust av användarscen.
 - Hantera max-atlasstorlek, antal bilder, minnesgräns och avbrutna processer utan krasch eller felaktigt 'success'.
 - UI ska vara användbart i Bforartists 3.5.1 och hålla sig borta från API:er som introducerats i Blender 4.x/5.x.
+- Ingen algoritm, shadernodstruktur, projektionsteknik eller samplingsgräns från BCON26 är normativ. Behåll utbytbara shaderbackend-varianter och versionerad metadata så att en korrektare metod kan ersätta en enklare utan att gamla projektfiler förstörs.
 
 ## 5. Kodstandard och review
 Varje teknisk ändring ska:
@@ -129,7 +141,7 @@ Rapportera kort och faktabaserat i denna ordning:
 Ange vid behov hur användaren installerar eller reproducerar, men kalla inte en experimentell prototyp för slutgiltig add-on.
 
 ## 10. Klart när
-En funktion är klar när korrekt kod finns, relevant integrationstest passerar i **Bforartists 3.5.1**, ett reproducerbart exempel demonstrerar funktionen, kända begränsningar dokumenteras och ingen väsentlig regression finns. Hela projektet är klart först när samtliga obligatoriska acceptanskriterier i STYRDOKUMENT.md har uppfyllts. Funktionellt likvärdig och **exakt identisk** är olika påståenden och måste verifieras var för sig.
+En funktion är klar när korrekt kod finns, relevant integrationstest passerar i **Bforartists 3.5.1**, ett reproducerbart exempel demonstrerar funktionen, kända begränsningar dokumenteras och ingen väsentlig regression finns. Hela projektet är klart först när samtliga obligatoriska acceptanskriterier i STYRDOKUMENT.md har uppfyllts. **Målet är större kvalitet och funktionalitet än BCON26-referensen**, med objektiva, reproducerbara bevis för varje påstådd förbättring. Funktionell paritet, överlägsenhet och **exakt teknisk identitet** är tre olika påståenden och måste hållas isär.
 
 ## 11. Referenser – prioritera versionsrätt dokumentation
 - Bforartists 3.5.1 officiell release: https://www.bforartists.de/bforartists-3-version-3-5-1/

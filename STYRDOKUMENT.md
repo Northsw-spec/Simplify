@@ -1,13 +1,29 @@
 # STYRDOKUMENT – Simplify för Bforartists 3.5.1
-**Version:** 1.0 (styrande produkt- och teknikdokument)  
+**Version:** 1.1 (styrande produkt- och teknikdokument)  
 **Datum:** 2026-12-09  
 **Repository:** https://github.com/Northsw-spec/Simplify  
 **Masterprompt:** [MASTERPROMPT.md](MASTERPROMPT.md)  
 **Gäller för:** hela produktlivscykeln från arkitektur och prototyp till release, export och underhåll.
 
-> **Produktmål:** Simplify ska vara en komplett, pålitlig och effektiv impostor-generator i **Bforartists 3.5.1**. Den ska automatiskt konvertera komplexa modeller till förenklad geometri och en shader som återskapar deras utseende från skiftande perspektiv, med atlasdelning, korrekt objekthantering, hög materialfidelitet, inställbart djup och omfattande verifiering.
+> **Produktmål:** Simplify ska bli en komplett, pålitlig och **kvalitetsledande** impostor-generator i **Bforartists 3.5.1**, med uttrycklig ambition att **överträffa Imposter Cards/BCON26 både visuellt och funktionellt**. Tekniken från föredraget är en jämförelsebaslinje, **inte** ett tak för samplingar, djuprekonstruktion, shaderkomplexitet, källvyer, materialstöd, renderlägen eller nya funktioner. Högsta verifierade bildkvalitet och korrekt rekonstruktion prioriteras framför att imitera referensens låga textursamplingskostnad; prestanda, resursgränser och användardata måste fortsatt hanteras ansvarsfullt.
 
 **Viktigt:** Detta är en kravspecifikation, inte en beskrivning av färdig kod. En grön CI-körning bevisar inte att en visuell Blender-shader fungerar. Ord som "exakt", "identisk", "en draw call" och "snabbare" kräver mätdata.
+
+---
+
+## 0. Överordnat produktbeslut – kvalitet och funktionalitet utöver BCON26
+
+**Beslutat av projektägaren 2026-12-09. Normativt för all fortsatt utveckling.**
+
+1. **BCON26 är inte en begränsning.** Shadernodgraf, ett atlasuppslag, få samplingar, högst tre virtuella projektionssidor, ett draw call eller den ursprungliga addonens funktioner är **inte arkitektoniska begränsningar eller releasekrav**. Bevara sex obligatoriska orienteringsvyer som stabil grund men tillåt ytterligare vyer, djupskikt och beräkningsmetoder.
+2. **Korrekthet och bildkvalitet före låg shaderkostnad.** Tillåt många fler textursamplingar, fler renderpass, iterativ ray marching, adaptiv sampling, flerlagrigt djup, bättre flervyefusion och PBR-bearbetning när de faktiskt ökar precisionen. En kvalitetsvinst ska inte backas bara för att en förenklad benchmark visar fler samplingar.
+3. **Självständig teknik över originalets implementation.** Nya algoritmer och nya användarfunktioner ska aktivt utvecklas. Målet är förbättrad siluett, ocklusion, perspektiv, alpha, materialtrohet, reflektioner, skuggor och temporär stabilitet, inte pixelidentisk källkod eller samma shadertrick.
+4. **Flera användbara kvalitetsnivåer.** Minst ett snabbt läge, ett välvaliderat högkvalitetsläge och anpassade/avancerade inställningar ska kunna väljas. Nuvarande utvecklingsprofiler med upp till 128 djupsteg är ett **implementationsintervall, inte projektets slutliga kvalitetstak**. Högre värden får införas efter dokumenterad validering.
+5. **Bevisa förbättringar.** Jämför mot originalmodellens korrekta rendering och, när lagligt tillgänglig, mot referensaddonen. Testa flera slags geometri, komplexa material, långa kameraorbiter, när- och fjärrvyer, bildfel och tidsstabilitet. En högre steginställning kan försämra vissa vinklar och får därför inte beskrivas som automatiskt bättre.
+6. **Resurssäkerhet krävs fortfarande.** Mät shaderkompilering, CPU/GPU-kostnad, atlasminne, VRAM och eventuella kraschrisker. Lägg till tydliga kostnadsprognoser, profilval, möjligheter att avbryta och säkra gränser. Ingen obegränsad shadergenerering, tyst dataskada eller out-of-memory som oavsiktligt normalläge.
+7. **Överlägsenhet är ett utvecklingsmål, inte ett redan uppnått resultat.** Ange alltid vilka kvalitetsdimensioner och definierade tester som bevisar ett verkligt övertag. När direkt referenstest saknas ska 'bättre än Imposter Cards' stå som **inte verifierat**.
+
+Beslutet gäller även om äldre kod eller dokument talar om en enda sampling, minsta geometrikostnad eller identiskt shaderbeteende. Sådana formuleringar beskriver i så fall **historiska referenstekniker**, inte nya begränsningar för Simplify.
 
 ---
 
@@ -25,8 +41,8 @@ Föredraget bekräftar sex ortografiska vyer, virtuella projektionsplan med koor
 Observerade delar ska citeras med tidsstämpel där möjligt (exempel: ungefär **05:15** projektionsmatematik, **05:40** kamerarelaterat displacement, **06:00–07:30** virtuella plan och sexvyer, **09:39** depth editor). Exakta tidsangivelser är indexhjälp, inte kodspecifikation. Korrigera om de inte stämmer i aktuell videofil.
 
 ### 1.2 Definition av likhet
-- **Funktionsparitet:** motsvarande användarsynligt arbetsflöde och jämförbar funktionalitet i klart deklarerade lägen.
-- **Visuell paritet:** kontrollerade A/B-renderingar ger fördefinierat godkänd avvikelse inom specificerat avstånd, material och synvinkel.
+- **Funktionsparitet:** motsvarande användarsynligt arbetsflöde och jämförbar funktionalitet i klart deklarerade lägen; **baslinje, inte slutmål**. Dokumentera dessutom nya funktioner eller väsentligt bättre funktioner som referensen saknar.
+- **Visuell paritet:** kontrollerade A/B-renderingar ger fördefinierat godkänd avvikelse inom specificerat avstånd, material och synvinkel; det **överordnade målet är högre visuell kvalitet**, särskilt vid komplex geometri, nära kameror och perspektivförändring.
 - **Teknisk identitet:** samma interna algoritm, noder och datastruktur är **inte påvisad** och får inte påstås på grund av videolika resultat.
 - **Prestandaparitet:** uppmätt under samma hårdvara, scen, upplösning, ljus, antal objekt och renderinställningar.
 - Använd inte "exakt identisk" som releaseetikett utan tillräcklig objektiv evidens. En oberoende implementation är tillåten; likhet måste förtjänas med tester.
@@ -84,9 +100,9 @@ Säkra arbetsflöden omfattar markering, uppdatering, ångra/gör om där Blende
 |---|---|---|---|
 | F-001 | P0 | Installera/aktivera/avregistrera add-on utan dubbelregistrering eller kvarvarande handlers | T1 |
 | F-002 | P0 | Analysera markering, evaluated mesh/modifiers, transform och bounds utan att ändra källmodell | T1, T3 |
-| F-003 | P0 | Sex separata ortografiska renderingar (+X/−X/+Y/−Y/+Z/−Z) i dokumenterad ordning, korrekt orientering | T1, T2 |
+| F-003 | P0 | Minst sex separata obligatoriska ortografiska renderingar (+X/−X/+Y/−Y/+Z/−Z) i dokumenterad ordning, korrekt orientering; extra/adaptiva vyer tillåtna | T1, T2 |
 | F-004 | P0 | Fungerar för källmodell **utan original-UV**, från dess faktiska renderade utseende | T1, T2 |
-| F-005 | P0 | Single-Plane med kameraberoende *volumetrisk/perspektivkorrigerad* synillusion, inte endast kameravänt foto | T2 |
+| F-005 | P0 | Single-Plane med kameraberoende *volumetrisk/perspektivkorrigerad* rekonstruktion och korrekta siluetter/ocklusion; inte bara kameravänt foto eller kubsidesillusion | T2 |
 | F-006 | P0 | Välj/sortera relevanta virtuella plan och eliminera uppenbart felaktig bak-/framsidesprojektion | T0, T2 |
 | F-007 | P0 | UV-atlas för minst flera valda objekt; metadata/ID stöder packning, sampling och sparning | T0, T1 |
 | F-008 | P0 | Bevara original, material, visibilitet och scens renderkonfiguration; säkert restore efter fel | T1, T3 |
@@ -95,10 +111,10 @@ Säkra arbetsflöden omfattar markering, uppdatering, ångra/gör om där Blende
 | F-011 | P1 | Tri-Planar med **tre fysiska plan** och validerad förbättring av skuggor/reflektioner där tillämpligt | T2 |
 | F-012 | P1 | Six-Plane med **sex fysiska plan**, korrekt ordning/dubbelsidor och dokumenterad visningsfördel | T2 |
 | F-013 | P1 | Bakning/kanalpackning för albedo, alpha, normal, roughness, metallic, AO och emission | T1, T2 |
-| F-014 | P1 | Shaderinställningar Low/Medium/High med dokumenterade samples, kvalitet och gränser | T2, T4 |
-| F-015 | P1 | Djupestimering genom flera raycasts per sida; hanterar hål/konkavitet/öppen mesh | T0, T2 |
+| F-014 | P1 | Valbara kvalitetsprofiler, inklusive snabb preview, High/Ultra och anpassat djup-/samplingsantal; dokumenterad faktisk kvalitet och resursåtgång, utan BCON26-samplingstak | T1, T2, T4 |
+| F-015 | P1 | Noggrann djupestimering via flera raycasts/samplingar och vid behov flervyefusion; hanterar hål, konkavitet, överlappande ytor och öppen mesh | T0, T2 |
 | F-016 | P1 | Depth Editor för sex sidor och explicit offset/djup; ändringar överlever återöppning | T1, T2 |
-| F-017 | P1 | Multi-Slice/parallax med repeterbar occlusion och fallback där djup inte går att bedöma | T2, T3 |
+| F-017 | P1 | Multi-Slice/parallax, flerlagrigt djup och korrekt per-pixel-ocklusion, med robust fallback vid osäkra träffar | T2, T3 |
 | F-018 | P1 | Transparency, alpha clip, materialbelysning och normalsvar i målversionens Eevee | T2 |
 | F-019 | P2 | Adaptiv atlaspackning och mip/edge padding utan texturläckage, robust vid flera atlas-sidor | T0, T2, T4 |
 | F-020 | P2 | Valbar texturupplösning, antal tiles/pixlar, kanalprofil och minnesbudget | T0, T1, T3 |
@@ -111,7 +127,11 @@ Säkra arbetsflöden omfattar markering, uppdatering, ångra/gör om där Blende
 | F-027 | P3 | Unity-export: material/texture binder och fungerande motoranpassad shader | T4 |
 | F-028 | P3 | UPBGE-export/kompatibilitet i verifierad version där det kan stödjas | T4 |
 | F-029 | P3 | Installation, exempelprojekt, testade presets, manual, ändringslogg, release-ZIP | T1–T4 |
-| F-030 | P3 | Kvantifierad visuell likhet och prestandajämförelse mot referens, utan ogrundade löften | T2, T4, T5 |
+| F-030 | P3 | Kvantifierad jämförelse av bildkvalitet, funktioner och prestanda mot originalmodell och tillgänglig referens; dokumentera uppnådda förbättringar utan ogrundade överlägsenhetsanspråk | T2, T4, T5 |
+| F-031 | P1 | Djupmedveten adaptiv flervyerekonstruktion där enkla box-/triplanartekniker ger dubbelsiluetter, hål eller felaktig ocklusion | T0, T2 |
+| F-032 | P1 | Höga användarstyrda shaderkvaliteter med mätbar effekt och tydligt redovisade samplings-, kompilations- och minneskostnader | T1, T2, T4 |
+| F-033 | P2 | Säkert beräknings-/minnesskydd för avancerade kvalitetsnivåer, felavbrott och reproducerbar progress | T1, T3, T4 |
+| F-034 | P3 | Redovisad, verifierad förbättring jämfört med referenstekniken på definierade kvalitets- eller funktionsdimensioner; inga påståenden utan A/B-underlag | T2, T4, T5 |
 
 **Kravstatus** dokumenteras som `NOT STARTED`, `IN PROGRESS`, `IMPLEMENTED UNVERIFIED`, `FAILED`, `VERIFIED` eller `ACCEPTED EXCEPTION`. "Implemented" är inte samma sak som "verified". Godkända undantag kräver skriftlig användaracceptans och beskrivna konsekvenser.
 
@@ -167,19 +187,22 @@ Lagra metadata antingen som versionssatta Custom Properties, datablock/PropertyG
 Single Plane ska använda en *enda faktisk mesh-yta* och rekonstruera de virtuella bildplanens synliga sidor med object-/view-/incoming-koordinater. Den måste vara mer än vanlig camera-facing billboard/flipbook. Principen från föredraget:
 1. Transformera inkommande synstråle till definierat koordinatrum.
 2. Härled projektion/skärning för möjliga ±X/±Y/±Z-sidor; axelomkastning där den är korrekt och billigare än allmän rotation.
-3. Beakta vilka högst tre potentiellt synliga ortogonala sidor som kan bidra för en kamerariktning.
-4. Sortera med deterministiskt djup/avstånd och förena UV-/sidesval **före** relevant atlasuppslag när möjligt.
+3. Beakta de virtuella ortogonala sidor som referenstekniken använder, men stöd **fler vyer, flera djupskikt eller annan rekonstruktionsgeometri** när det förbättrar korrekta siluetter, ocklusion och perspektiv.
+4. Sortera med deterministiskt djup/avstånd, provta/fusionera bilder och välj korrekt synlig yta; att förena UV-/sidesval före atlasuppslag är en möjlig optimering, **aldrig ett krav som får förstöra bildkvalitet**.
 5. Sampla giltiga kanaler, beräkna alpha, normal och materiell respons, och hantera perspektiv och depth clipping.
 6. Kompensera skala i nodeberäkningen – även icke-uniform/negativ skala – och prova kamerarörelse utan texturflimmer eller steg.
 7. Definiera robust fallback när stråle och virtuellt plan är nästan parallella.
 
 En användbar matematisk härledning för ray/plane är `t = dot(Q-P, n) / dot(V, n)`, `H = P + t V`; detta är **en härledning att verifiera**, inte bevis för originalkodens exakta ekvationer. Ha oberoende Python-referenstest för samma skärnings-/sorteringslogik som shadern. Verifiera med isolerade normal-/UV-/depth-visualiseringsmaterial.
 
-### 6.2 Kvalitetslägen
-- **Low**: tydlig lägsta kostnad och deklarerade egenskaper.
-- **Medium**: normal/PBR-tillägg enligt testad implementering.
-- **High**: ytterligare PBR/depth/occlusion där det är visuellt motiverat.
-- Ange verkliga texturhämtningar per kanal/profil, inte ett universellt löfte om 'en sampling totalt'. En gemensam shader/atlas betyder heller inte automatiskt 'ett draw call'.
+### 6.2 Kvalitetslägen – kvalitet är primär optimeringsparameter
+- **Preview/Low**: snabb återkoppling med deklarerat reducerad kvalitet; används inte som slutgiltigt bevis för bildfidelitet.
+- **Standard/Medium**: kontrollerad balans för enklare scener, med verifierad normal-/PBR-hantering där funktionen stöds.
+- **High**: kvalitetsorienterat standardläge med förbättrad djuprekonstruktion, perspektiv, siluett och synlighetsordning.
+- **Ultra/Extreme/Custom**: betydligt fler textursamplingar, adaptiva steg eller högre djup-/bildupplösning är uttryckligen tillåtna. Nuvarande 8/16/32/64/96 + Custom 4–128 djupsteg är **prototypens tillgängliga intervall**, inte ett normativt framtida maxvärde.
+- Fler steg är inte en garanti för bättre bild. Testa profilerna på många objekt och synvinklar; rapportera kvalitetsvinster **och** regressioner samt kompileringstid, renderkostnad och minnesbehov.
+- Begränsa bara extrema inställningar av dokumenterade skäl som drivrutins-/GPU-gränser, krasch- och minnesrisker eller praktisk stabilitet, **inte** för att referensaddonen använder färre samplingar.
+- Ange verkliga texturhämtningar per kanal/profil när de går att mäta. Ett enda texturuppslag eller draw call är **inte** ett krav. Delat material betyder inte automatiskt ett draw call.
 
 ### 6.3 Tri-Planar och Six-Plane
 - **Tri-Planar** har tre faktiska plan, lämpliga för bättre skuggkastning/reflektionsrespons. Skillnaden mot de tre *virtuella* shaderplanen ska framgå av kod, UI och tester.
@@ -258,8 +281,8 @@ Generera och spara testbilder med versionssatt naming, scenkonfiguration och SHA
 
 ### 9.3 Godkännandemått
 - **Korrekthet:** inget UV-spegelbyte, okontrollerad avklippning, fel face-ordning, felaktigt ursprungsobjekt eller trasig rollback i definierade scener.
-- **Visuell kvalitet:** mät silhouette IoU, färgdifferens (vald metrisk definition), normal-/ljusavvikelse och temporal stabilitet. Definiera **per-fixture och per-avstånd** godkända toleranser efter baseline; hitta inte på en universell pixelsiffra före kalibrering.
-- **Prestanda:** rapportera råa tider, spridning, bildkvalitet och minne. En förbättring är inte godkänd om renderingen blivit oanvändbar eller skapat större oacceptabla artefakter.
+- **Visuell kvalitet:** mät silhouette IoU, färgdifferens (vald metrisk definition), normal-/ljus-/djupavvikelse, alpha/ocklusion och temporal stabilitet. Testa varje kvalitetsprofil över flera vinklar, avstånd och geometrier. Definiera **per-fixture och per-avstånd** toleranser efter baseline; hitta inte på en universell pixelsiffra. Rapportera både förbättrade och försämrade vinklar vid högre samplingsantal.
+- **Prestanda:** rapportera råa tider, shaderkompilering, spridning, bildkvalitet och minne. Högre kostnad accepteras när kvalitetsvinsten är verifierad och resursförbrukningen är användarstyrd/säker; en snabbare version är inte automatiskt bättre om bildresultatet försämras.
 - **Tillförlitlighet:** generera→undo/restore→generera upprepade gånger och visa att scen, atlas och objektdata inte växer okontrollerat eller blir korrupta.
 - **Persistence:** både atlas-bildbytes och noder överlever en riktig save/reopen och fungerar efter att add-onen avinstallerats.
 
@@ -386,10 +409,10 @@ En första fullständig release får godkännas först om följande checkpunkter
 - [ ] LOD är stabil vid kamerarörelser, animation och rendering.
 - [ ] Save/reopen, uninstall och restore bevarar användarens projekt.
 - [ ] Export finns och är verifierad i samtliga motorer som releasen **påstår** stödja; obligatoriska P3-exportmål kan endast undantas av användaren.
-- [ ] Riktiga prestationsmätningar och realistisk jämförelse med originalet finns publicerade med ärliga avgränsningar.
+- [ ] Riktiga prestationsmätningar, kvalitetsprofiler och realistisk jämförelse med originalet finns publicerade med ärliga avgränsningar; dokumentera verifierade kvalitets-/funktionsförbättringar och markera ännu ej verifierade jämförelser.
 - [ ] Inga öppna kritiska fel, otestade säkerhetsrisker eller regressionsbrott.
 - [ ] Källkod, installations-ZIP, manual, testfixture, licens och ändringslogg motsvarar exakt release-commit.
 
-**Projektets ordning är: korrekthet → kompatibilitet → dataintegritet → shader-/materialfidelitet → robusthet → prestanda → export → användarupplevelse.** All optimering som bryter korrekthet måste motiveras, mätas och vara ett explicit kvalitetsläge.
+**Projektets ordning är: korrekthet och dataintegritet → Bforartists-kompatibilitet → bild-/djup-/materialfidelitet → robusthet och resurssäkerhet → ny funktionalitet → prestandaoptimering → export och användarupplevelse.** Referensens låga samplingskostnad begränsar aldrig val av korrektare metod. All optimering som försämrar kvalitet måste vara ett explicit, mätt och användarvalt kvalitetsläge.
 
 **Sanning före färdigflagga:** Om målet ännu inte är uppnått är rätt status *ofärdig*, även om Python-tester och GitHub Actions är gröna.
