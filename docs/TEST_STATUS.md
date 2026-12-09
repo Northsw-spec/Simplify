@@ -283,3 +283,28 @@ own CI and runtime verification. Details in docs/LAYERED_DEPTH_CAPTURE.md.
 The exact GitHub commit requires independent runtime validation; green CI
 alone does not establish visually correct EEVEE behavior. The guard remains
 experimental and disabled by default until additional hard cases pass.
+
+
+## v0.3.9 EEVEE atlas edge padding (local experimental tests, 2026-12-09)
+
+- **PASS 61/61** pure Python tests, including 6 new source-data and mask tests.
+- **PASS** Bforartists 3.5.1 AppImage (embedded Blender 3.6.0 Alpha), software
+  EGL: packed color PNG and float depth EXR retained 1px padded channels;
+  alpha A and secondary-depth flag B were **not** expanded.
+- **PASS** two-source generation, single RAYBOX and DEPTH_MARCH 32+3 with
+  2 multiview steps, 2 depth layers, atlas packing and full Restore.
+  DEPTH_MARCH still **1450 nodes / 43 Image Texture nodes** in this fixture.
+- **PASS** local v0.3.9 ZIP install, enable, disable.
+- **PASS** save and reopen of single-plane .blend without enabled add-on;
+  RGBA image at the saved camera pixel-identical before/after.
+- **T2 partial improvement:** four-view ellipsoid RGB MAE (0–255):
+  0.6240→0.5958, 0.8802→0.7773, 0.8436→0.7589, 1.2240→1.0965;
+  concave torus RGB MAE 0.9715→0.8066. Silhouette IoU declined marginally
+  in the side ellipsoid view (0.98262→0.98211) and torus
+  (0.97023→0.96968). Do not hide these regressions.
+- **NOT MEASURED:** real GPU timing, VRAM and compilation costs, quality on
+  foliage/transparent meshes, temporal camera paths, Cycles.
+
+These are **local source** results. The exact GitHub commit still requires
+its own CI and, for full fidelity claims, a separate Bforartists visual run.
+See docs/ATLAS_EDGE_PADDING.md for method, metrics and research.

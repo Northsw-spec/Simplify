@@ -241,3 +241,24 @@ RGB MAE from 8.599 to 0.972, IoU from 0.584 to 0.970. These are limited
 fixtures, not general proof. Two of four High 32+3 viewpoints completed;
 other High views exceeded the software test time budget. See
 [docs/LAYER_INTERVAL_VISIBILITY.md](docs/LAYER_INTERVAL_VISIBILITY.md).
+
+
+## v0.3.9 – EEVEE alpha-safe 1px atlas edge padding
+
+The atlas builder now fills RGB values in transparent **color** texels and
+first/second depth values in transparent **EXR** texels using the nearest
+occupied neighbor within one texel. Crucially, occupancy alpha and the
+second-hit validity flag never change, and each tile is processed separately.
+This CPU-only bake step needs **zero new shader nodes or runtime texture
+samples**, preserves linear filtering, and leaves original source tiles intact.
+
+Local Bforartists EEVEE comparisons (16 coarse + 3 refinement steps, 2
+multiview corrections, 2-layer guard): white-composited RGB MAE improved in
+all four ellipsoid camera views (diagonal **0.6240→0.5958**, reverse
+**0.8802→0.7773**, above **0.8436→0.7589**, side **1.2240→1.0965**) and on
+a concave torus (**0.9715→0.8066**). Silhouette IoU **slightly regressed**
+in one ellipsoid view and the torus. This improvement is real on the tested
+fixtures, but neither perfect silhouettes nor general quality is proven.
+61/61 local unit tests passed; the local Bforartists color/depth atlas,
+two-source Restore, packaged ZIP and save/reopen tests passed.
+See [docs/ATLAS_EDGE_PADDING.md](docs/ATLAS_EDGE_PADDING.md).

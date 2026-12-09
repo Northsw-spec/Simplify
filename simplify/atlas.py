@@ -8,6 +8,7 @@ import uuid
 import bpy
 
 from .layout import atlas_grid
+from .edge_padding import pad_transparent_channels
 
 
 def make_atlas(tiles, resolution, data=False):
@@ -17,7 +18,8 @@ def make_atlas(tiles, resolution, data=False):
     width, height = columns * resolution, rows * resolution
     pixels = array('f', [0.0]) * (width * height * 4)
     row_width = resolution * 4
-    for index, tile in enumerate(tiles):
+    for index, raw_tile in enumerate(tiles):
+        tile = pad_transparent_channels(raw_tile, resolution, radius=1, data=data)
         if len(tile) != resolution * resolution * 4:
             raise ValueError("Tile %d has an invalid pixel count" % index)
         origin_x = (index % columns) * resolution
