@@ -50,3 +50,38 @@ interactive timing. The acceptance matrix must keep these marked NOT VERIFIED.
 
 Blender 3.5 documentation confirms that Alpha Blend ordering is view-dependent:
 https://docs.blender.org/manual/en/3.5/render/eevee/materials/settings.html
+
+## Opt-in 4-tap periodic C2 angular candidate (separate hypothesis)
+
+The current two-capture C1 smoothstep weights are value-continuous with
+zero derivative at every azimuth capture bin. Thus changing the angular
+weights alone cannot preserve first-order motion through each captured
+angle. This may produce a perceived stop/go cadence even if no *jump*
+occurs. It is an independent problem from the near-center eye-plane
+singularity.
+
+Experimental `BSPLINE_AZ` (not the default) uses four periodic azimuth
+capture indices `(i-1,i,i+1,i+2)` with a nonnegative cubic B-spline
+basis, providing C2-continuous weight curves across the entire 360-degree
+seam and generally **nonzero velocity at capture bins**. It combines
+these with two pole-safe C1 elevation rows: 8 image texture nodes versus
+4 in the existing color-shell baseline. No additional capture images
+are needed. The existing four-neighbor C1 default and XYZ shader are
+intentionally unchanged pending actual EEVEE A/B evidence.
+
+- Implementation: `simplify/orbit.py`, opt-in keyword
+  `p0_angular_kernel='BSPLINE_AZ'` for `make_volumetric_proxy`.
+- Independent math tests: `tests/test_orbit_bspline.py` (periodic
+  weights, partition of unity, C2 continuity, velocity retention,
+  canonical pole behavior and validation).
+- Actual Bforartists EEVEE A/B: `scripts/smoke_orbit_bspline_bfa.py`,
+  which renders both shaders with a direction-coded color atlas.
+- This is a **P0 research option**, not a guarantee of correct motion or
+  source fidelity. Spline filtering softens some details and does not
+  correct disocclusion, geometry correspondence, viewport redraw timing
+  or perspective camera-distance mismatch.
+
+**Explicit status: P0 full 360° still NOT VERIFIED.** Once genuine source
+and interactive free-viewport footage corroborate a superior behavior,
+a project-level choice of default can be justified by measured evidence,
+not just a green shader compilation test.

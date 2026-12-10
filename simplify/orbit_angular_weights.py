@@ -63,3 +63,44 @@ def elevation_from_unit_z(z):
     if not math.isfinite(z):
         raise ValueError('Non-finite view elevation')
     return math.degrees(math.asin(max(-1., min(1., z))))
+
+def bspline_azimuth_taps(azimuth_deg):
+    """Four periodic C2 B-spline taps (i-1,i,i+1,i+2), non-negative.
+
+    An angular lookup has generally nonzero velocity at capture centers;
+    unlike the current 2-tap C1 smoothstep it does not forcibly stall there.
+    This kernel also softens images, so it remains opt-in research.
+    """
+    if not math.isfinite(azimuth_deg):
+        raise ValueError('Non-finite longitude')
+    a=(azimuth_deg % 360.0)/360.0*AZIMUTH_COUNT
+    index=int(math.floor(a))
+    t=a-index
+    q=1.-t
+    weights=(q*q*q/6.,
+             (3.*t*t*t-6.*t*t+4.)/6.,
+             (-3.*t*t*t+3.*t*t+3.*t+1.)/6.,
+             t*t*t/6.)
+    return tuple(((index+delta)%AZIMUTH_COUNT,weight)
+                 for delta,weight in zip((-1,0,1,2),weights))
+
+
+def orbit_neighbors_bspline(azimuth_deg,elevation_deg):
+    """8 nonnegative azimuth-C2/elevation-C1 atlas contributions."""
+    if not math.isfinite(elevation_deg) or not -90. <= elevation_deg <= 90.:
+        raise ValueError('Invalid elevation')
+    ev=(elevation_deg+90.)/180.*(ELEVATION_COUNT-1)
+    e0=min(ELEVATION_COUNT-1,int(math.floor(ev)))
+    e1=min(ELEVATION_COUNT-1,e0+1)
+    ef=angular_smoothstep(ev-math.floor(ev))
+    result=[]
+    for az,weight in bspline_azimuth_taps(azimuth_deg):
+        result.extend(((az,e0,weight*(1.-ef)),(az,e1,weight*ef)))
+    return tuple(result)
+
+
+def weighted_color_bspline(azimuth_deg,elevation_deg,sample):
+    value=0.
+    for a,e,w in orbit_neighbors_bspline(azimuth_deg,elevation_deg):
+        value+=w*sample(0 if e in (0,ELEVATION_COUNT-1) else a,e)
+    return value

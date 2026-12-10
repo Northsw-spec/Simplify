@@ -123,7 +123,8 @@ def make_orbit_material(image, center, source_rotation,
                         source_index, source_count, resolution, capture_span,
                         position_image=None, camera_distance=None,
                         capture_perspective=True, static_envelope=False,
-                        envelope_half_extent=None):
+                        envelope_half_extent=None,
+                        angular_kernel='C1'):
     """Interpolate four closest spherical capture tiles using ONE atlas.
 
     Adjacent captures are 10 degrees apart in azimuth and 22.5 in
@@ -133,6 +134,11 @@ def make_orbit_material(image, center, source_rotation,
     Continuous weights do not prove view-dependent geometry correctness;
     foreground edges may ghost and alpha can widen silhouettes.
     """
+    if angular_kernel not in {'C1', 'BSPLINE_AZ'}:
+        raise ValueError('Unknown orbit angular kernel')
+    if angular_kernel == 'BSPLINE_AZ' and (not static_envelope or
+                                            position_image is not None):
+        raise ValueError('Spline P0 research requires a static color shell')
     if not math.isfinite(capture_span) or capture_span <= 0.0:
         raise ValueError('Capture span must be positive and finite')
     if position_image is not None:
@@ -289,16 +295,48 @@ def make_orbit_material(image, center, source_rotation,
             def angular_smoothstep(v):
                 return f('MULTIPLY', f('MULTIPLY', v, v),
                     f('SUBTRACT', 3., f('MULTIPLY', 2., v)))
-            a_fraction = angular_smoothstep(a_fraction)
+            if angular_kernel == 'C1':
+                a_fraction = angular_smoothstep(a_fraction)
             e_fraction = angular_smoothstep(e_fraction)
-        a_inverse = f('SUBTRACT', 1.0, a_fraction)
         e_inverse = f('SUBTRACT', 1.0, e_fraction)
-        candidates = (
-            (a_floor, e_floor_clamped, f('MULTIPLY', a_inverse, e_inverse)),
-            (a_next, e_floor_clamped, f('MULTIPLY', a_fraction, e_inverse)),
-            (a_floor, e_next, f('MULTIPLY', a_inverse, e_fraction)),
-            (a_next, e_next, f('MULTIPLY', a_fraction, e_fraction)),
-        )
+        if angular_kernel == 'BSPLINE_AZ':
+            # Periodic C2 cubic B-spline, 4 non-negative azimuth taps.
+            # Unlike 2-tap smoothstep, it need not stall at capture bins.
+            t = a_fraction
+            t2 = f('MULTIPLY', t, t)
+            t3 = f('MULTIPLY', t2, t)
+            u = f('SUBTRACT', 1., t)
+            u3 = f('MULTIPLY', f('MULTIPLY', u, u), u)
+            az_weights = (
+                f('DIVIDE', u3, 6.),
+                f('DIVIDE', f('ADD', 4.,
+                    f('SUBTRACT', f('MULTIPLY', 3., t3),
+                                   f('MULTIPLY', 6., t2))), 6.),
+                f('DIVIDE', f('ADD', 1.,
+                    f('ADD', f('MULTIPLY', 3., t),
+                        f('SUBTRACT', f('MULTIPLY', 3., t2),
+                                       f('MULTIPLY', 3., t3)))), 6.),
+                f('DIVIDE', t3, 6.),
+            )
+            az_taps = (
+                f('MODULO', f('ADD', a_floor,
+                   float(AZIMUTH_COUNT-1)),float(AZIMUTH_COUNT)),
+                a_floor, a_next,
+                f('MODULO',f('ADD',a_floor,2.),float(AZIMUTH_COUNT)),
+            )
+            candidates = tuple(
+                (az, elev, f('MULTIPLY', weight, elev_weight))
+                for az, weight in zip(az_taps, az_weights)
+                for elev, elev_weight in (
+                    (e_floor_clamped, e_inverse),(e_next, e_fraction)))
+        else:
+            a_inverse = f('SUBTRACT', 1.0, a_fraction)
+            candidates = (
+                (a_floor, e_floor_clamped, f('MULTIPLY', a_inverse, e_inverse)),
+                (a_next, e_floor_clamped, f('MULTIPLY', a_fraction, e_inverse)),
+                (a_floor, e_next, f('MULTIPLY', a_inverse, e_fraction)),
+                (a_next, e_next, f('MULTIPLY', a_fraction, e_fraction)),
+            )
 
         # The physical quad is aligned to the VIEW, not to the captured
         # tiles. Reproject each world-space fragment onto each capture's
@@ -641,23 +679,33 @@ def make_orbit_material(image, center, source_rotation,
                 links.new(corrected_alpha, corrected_scale.inputs[3])
                 corrected_colors.append(corrected_scale.outputs[0])
 
-        alpha = f('ADD', f('ADD', weighted_alphas[0], weighted_alphas[1]),
-                  f('ADD', weighted_alphas[2], weighted_alphas[3]))
-        color_left = nodes.new('ShaderNodeVectorMath')
-        color_left.operation = 'ADD'
-        links.new(weighted_colors[0], color_left.inputs[0])
-        links.new(weighted_colors[1], color_left.inputs[1])
-        color_right = nodes.new('ShaderNodeVectorMath')
-        color_right.operation = 'ADD'
-        links.new(weighted_colors[2], color_right.inputs[0])
-        links.new(weighted_colors[3], color_right.inputs[1])
-        color_total = nodes.new('ShaderNodeVectorMath')
-        color_total.operation = 'ADD'
-        links.new(color_left.outputs[0], color_total.inputs[0])
-        links.new(color_right.outputs[0], color_total.inputs[1])
+        # Balanced pairwise reduction retains the old 4-tap operation
+        # grouping and also handles the opt-in 8-tap shader.
+        def sum_scalars(values):
+            values=list(values)
+            while len(values)>1:
+                values=[f('ADD',values[i],values[i+1])
+                        for i in range(0,len(values),2)]
+            return values[0]
+
+        def sum_vectors(values):
+            values=list(values)
+            while len(values)>1:
+                merged=[]
+                for i in range(0,len(values),2):
+                    add=nodes.new('ShaderNodeVectorMath')
+                    add.operation='ADD'
+                    links.new(values[i],add.inputs[0])
+                    links.new(values[i+1],add.inputs[1])
+                    merged.append(add.outputs[0])
+                values=merged
+            return values[0]
+
+        alpha=sum_scalars(weighted_alphas)
+        color_result=sum_vectors(weighted_colors)
         unpremultiply = nodes.new('ShaderNodeVectorMath')
         unpremultiply.operation = 'SCALE'
-        links.new(color_total.outputs[0], unpremultiply.inputs[0])
+        links.new(color_result, unpremultiply.inputs[0])
         inv_alpha = f('DIVIDE', 1.0, f('MAXIMUM', alpha, 1e-8))
         links.new(inv_alpha, unpremultiply.inputs[3])
 
@@ -666,24 +714,11 @@ def make_orbit_material(image, center, source_rotation,
             # Do NOT use XYZ sample validity to cut silhouette alpha: it
             # produces holes. Preserve baseline alpha continuously, and fade
             # geometry-corrected COLOR into the original where uncertain.
-            corr_alpha = f('ADD',
-                f('ADD', corrected_alphas[0], corrected_alphas[1]),
-                f('ADD', corrected_alphas[2], corrected_alphas[3]))
-            corr_left = nodes.new('ShaderNodeVectorMath')
-            corr_left.operation = 'ADD'
-            links.new(corrected_colors[0], corr_left.inputs[0])
-            links.new(corrected_colors[1], corr_left.inputs[1])
-            corr_right = nodes.new('ShaderNodeVectorMath')
-            corr_right.operation = 'ADD'
-            links.new(corrected_colors[2], corr_right.inputs[0])
-            links.new(corrected_colors[3], corr_right.inputs[1])
-            corr_total = nodes.new('ShaderNodeVectorMath')
-            corr_total.operation = 'ADD'
-            links.new(corr_left.outputs[0], corr_total.inputs[0])
-            links.new(corr_right.outputs[0], corr_total.inputs[1])
+            corr_alpha=sum_scalars(corrected_alphas)
+            corr_result=sum_vectors(corrected_colors)
             corr_rgb = nodes.new('ShaderNodeVectorMath')
             corr_rgb.operation = 'SCALE'
-            links.new(corr_total.outputs[0], corr_rgb.inputs[0])
+            links.new(corr_result, corr_rgb.inputs[0])
             links.new(f('DIVIDE', 1., f('MAXIMUM', corr_alpha, 1e-8)),
                       corr_rgb.inputs[3])
             confidence = f('MINIMUM', 1.,
@@ -777,11 +812,13 @@ def make_orbit_material(image, center, source_rotation,
         material['simplify_eye_plane_fade_fraction'] = (
             .15 if static_envelope and capture_perspective else 0.0)
         material['simplify_angular_interpolation'] = (
-            'C1_SMOOTHSTEP' if static_envelope else 'LINEAR')
+            'AZ_BSPLINE_C2_ELEV_C1' if angular_kernel=='BSPLINE_AZ'
+            else 'C1_SMOOTHSTEP' if static_envelope else 'LINEAR')
         material['simplify_angular_weight_derivative_zero_at_bins'] = bool(
-            static_envelope)
+            static_envelope and angular_kernel=='C1')
         material['simplify_color_texture_nodes'] = (
-            24 if position_image is not None else 4)
+            24 if position_image is not None else
+            8 if angular_kernel=='BSPLINE_AZ' else 4)
         material['simplify_position_map'] = position_image is not None
         material['simplify_xyz_iterations'] = (
             3 if position_image is not None else 0)

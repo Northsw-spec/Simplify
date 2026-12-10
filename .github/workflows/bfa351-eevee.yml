@@ -15,6 +15,7 @@ on:
       - scripts/smoke_orbit_center_bfa.py
       - scripts/smoke_orbit_opposed_eye_bfa.py
       - scripts/smoke_orbit_multiaxis_p0_bfa.py
+      - scripts/smoke_orbit_bspline_bfa.py
       - scripts/qa_orbit_xyz_ab_bfa.py
       - scripts/qa_suzanne_eevee_bfa.py
       - scripts/qa_orbit_p0_suzanne_bfa.py
@@ -137,6 +138,13 @@ jobs:
           xvfb-run -a -s '-screen 0 1280x720x24' \
             "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
             --python scripts/smoke_orbit_multiaxis_p0_bfa.py
+      - name: P0 non-stalling C2 azimuth spline versus existing C1 kernel
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/smoke_orbit_bspline_bfa.py
       - name: Suzanne 310/320-degree actual ORBIT versus ORBIT_XYZ A/B in real EEVEE
         shell: bash
         run: |
