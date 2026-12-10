@@ -8,6 +8,9 @@ EXACTLY zero. This no-bpy module is an oracle for the shader math.
 import math
 
 RADIUS_FACTOR = 0.65
+# Clamp the selector's signed projection; a constant bias merely moves
+# the zero-vector singularity to a different camera distance.
+SELECTION_GUARD_FRACTION = 1e-4
 
 
 def smoothstep(t):
@@ -34,9 +37,15 @@ def near_center_direction(camera_relative, camera_back, radius):
     extension=near_center_extension(d,radius)
     mixed=tuple(camera_relative[i]+camera_back[i]*extension
                 for i in range(3))
+    if extension > 0.0:
+        # The eye-plane opacity gate masks the opposed case, but the
+        # corresponding shader should not normalize an exact zero vector.
+        projection=sum(mixed[i]*camera_back[i] for i in range(3))
+        guard=max(0.0,SELECTION_GUARD_FRACTION*extension-projection)
+        mixed=tuple(mixed[i]+camera_back[i]*guard for i in range(3))
     length=math.sqrt(sum(x*x for x in mixed))
     if length <= 1e-10:
-        raise ValueError('Opposed camera-back and camera-center vector')
+        raise ValueError('Degenerate camera orientation')
     return tuple(x/length for x in mixed)
 
 

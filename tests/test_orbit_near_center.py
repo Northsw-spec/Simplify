@@ -49,6 +49,37 @@ class NearCenterShaderMathTests(unittest.TestCase):
                 for d in (-.01,0.,.01)]
         self.assertTrue(all(v>.99 for v in values))
 
+    def test_selector_is_defined_at_exact_opposed_eye_plane(self):
+        r=1.7875
+        n=(1.,0.,0.)
+        at=m.near_center_direction((-.5*r,0.,0.),n,r)
+        self.assertEqual(at,n)
+        self.assertEqual(m.eye_plane_visibility((-.5*r,0.,0.),n,r),0.)
+
+    def test_selector_guard_does_not_just_move_zero(self):
+        r=1.7875
+        n=(1.,0.,0.)
+        for fraction in (.495,.4999,.5,.50001,.5001,.501,.51,.75):
+            direction=m.near_center_direction((-fraction*r,0.,0.),n,r)
+            self.assertTrue(all(math.isfinite(x) for x in direction))
+            self.assertAlmostEqual(sum(x*x for x in direction),1.)
+            self.assertEqual(direction,n)
+        self.assertEqual(m.near_center_direction((-2*r,0.,0.),n,r),
+                         (-1.,0.,0.))
+
+    def test_guard_does_not_modify_visible_nonopposed_view(self):
+        r=1.7875
+        n=(1.,0.,0.)
+        for d in (0.,.1*r,.5*r,.9*r,2*r):
+            self.assertEqual(m.near_center_direction((d,0.,0.),n,r),n)
+        p=(.3*r,.2*r,0.)
+        ext=m.near_center_extension(math.hypot(p[0],p[1]),r)
+        v=(p[0]+ext,p[1],0.)
+        l=math.hypot(v[0],v[1])
+        actual=m.near_center_direction(p,n,r)
+        for actual_axis,expected_axis in zip(actual,(v[0]/l,v[1]/l,0.)):
+            self.assertAlmostEqual(actual_axis,expected_axis,places=12)
+
     def test_opposed_eye_plane_crossing_fades_instead_of_flipping(self):
         r=1.7875
         n=(1.,0.,0.)

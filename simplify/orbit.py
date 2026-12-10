@@ -220,7 +220,30 @@ def make_orbit_material(image, center, source_rotation,
             selection.operation = 'ADD'
             links.new(delta.outputs['Vector'], selection.inputs[0])
             links.new(near_axis.outputs['Vector'], selection.inputs[1])
-            selection_direction = selection.outputs['Vector']
+            # Alpha masking alone does not make Normalize(0) well-defined
+            # when an opposed eye cancels the near-center correction.
+            # Clamp the signed camera-back component rather than adding a
+            # constant bias (which would simply move the singularity).
+            # The protected opposite-side branch is already alpha-masked;
+            # ordinary visible and outside-near-field views are unchanged.
+            selector_along = nodes.new('ShaderNodeVectorMath')
+            selector_along.operation = 'DOT_PRODUCT'
+            links.new(selection.outputs['Vector'],selector_along.inputs[0])
+            links.new(view_back.outputs['Vector'],selector_along.inputs[1])
+            guard_inside = f('GREATER_THAN',safe_extension,0.)
+            guard_size = f('MULTIPLY',guard_inside,
+                f('MAXIMUM',0.,f('SUBTRACT',
+                    f('MULTIPLY',safe_extension,0.0001),
+                    selector_along.outputs['Value'])))
+            guard_axis = nodes.new('ShaderNodeVectorMath')
+            guard_axis.operation = 'SCALE'
+            links.new(view_back.outputs['Vector'],guard_axis.inputs[0])
+            links.new(guard_size,guard_axis.inputs[3])
+            safe_selection = nodes.new('ShaderNodeVectorMath')
+            safe_selection.operation = 'ADD'
+            links.new(selection.outputs['Vector'],safe_selection.inputs[0])
+            links.new(guard_axis.outputs['Vector'],safe_selection.inputs[1])
+            selection_direction = safe_selection.outputs['Vector']
         links.new((selection_direction if capture_perspective
                    else view_back.outputs['Vector']), rotate.inputs['Vector'])
         norm = nodes.new('ShaderNodeVectorMath')
@@ -769,8 +792,8 @@ def make_orbit_material(image, center, source_rotation,
             XYZ_EDGE_FEATHER_PIXELS if position_image is not None else 0.0)
         material['simplify_orbit_views'] = VIEWS_PER_SOURCE
         material['simplify_projection_revision'] = (
-            'XYZ_STATIC_RAY_ENVELOPE_5' if static_envelope and position_image is not None
-            else 'STATIC_RAY_ENVELOPE_5' if static_envelope
+            'XYZ_STATIC_RAY_ENVELOPE_6' if static_envelope and position_image is not None
+            else 'STATIC_RAY_ENVELOPE_6' if static_envelope
             else 'XYZ_RESIDUAL_CONFIDENCE_2' if position_image is not None
             else 'POLE_CANONICAL_REPROJECT_3')
         material['simplify_pole_captures_per_pole'] = 1
