@@ -32,7 +32,7 @@ scene.view_settings.view_transform='Standard'
 bpy.ops.mesh.primitive_cube_add(size=1)
 source=bpy.context.object
 source.name='R1 source with live Array modifier'
-array=source.modifiers.new(name='Three Actual Copies','ARRAY')
+array=source.modifiers.new(name='Three Actual Copies',type='ARRAY')
 array.count=3
 array.relative_offset_displace=(1.5,0,0)
 source.rotation_euler=(0,.08,.04)
