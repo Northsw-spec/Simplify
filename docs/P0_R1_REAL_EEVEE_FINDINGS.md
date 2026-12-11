@@ -179,10 +179,29 @@ observed. It does NOT prove that exact visual or continuous P0 appearance
 is impossible with an approximate impostor or a richer capture format,
 and it is NOT a reconstruction of Murphy's private implementation.
 
-**Native experiment outcome: NOT RUN until the dedicated BFA Actions step
-finishes.** If the six first-hit rays do reveal that point, this
-geometry hypothesis/test construction is falsified and must be fixed,
-not relabeled a PASS.
+**Native experiment outcome: VERIFIED counterexample** in real BFA 3.5.1
+[bpy 3.6.0 Alpha, Actions run #48685043254](https://github.com/Northsw-spec/Simplify/actions/runs/48685043254),
+**Source validation PASS and native EEVEE/BVH workflow PASS**. Camera
+on oblique direction (1,1,1) truly sees the inner recess. Exact
+first-hit correspondence error (world-space modeled units):
+
+| Six source directions | Nearest surface mismatch |
+|---|---:|
+| +X | 0.760769 |
+| -X | 0.152154 |
+| +Y | 0.760769 |
+| -Y | 0.152154 |
+| +Z | 1.039231 |
+| -Z | 0.173204 |
+
+All six first-hit rays reported 'recess_visible=False', even if
+the same physical part is hit from behind: the observed 3D surface
+**point** does not match the diagonal camera's visible point. Epsilon
+1e-3; the smallest miss is ~0.152, so this is not numerical precision.
+
+**Result scope:** This is a geometric BVH counterexample executed inside
+the target real bpy binary, not a fully rendered GUI orbit test and not
+a claim that the full private Murphy shader is known or disproven.
 
 This matters architecturally for correspondence-aware depth/relief
 candidate C: if any source surface can become visible in an intermediate
@@ -191,6 +210,17 @@ geometry/depth layers, adaptive extra capture directions, or an honestly
 stated approximation. But **P0 first requires continuous motion**, not
 pixel-identical rendering; the counterexample sets a real
 representational bound, not an excuse to abandon 360° testing.
+
+### R1b: adversarial evaluated-mesh modifier coverage
+
+'scripts/smoke_p0_evaluated_modifier_bfa.py' verifies the reusable
+'pose_single_plane' does not accidentally use the *unmodified* source
+bounds: an unapplied 3-copy Array modifier expands the original cube,
+and the ONE physical quad must cover ALL actually rendered EEVEE
+source pixels. This is a native regression for evaluated geometry,
+not shader texture correspondence. **Native result: NOT RUN** until
+the corresponding architecture workflow step completes. Do not claim
+modifier support from ordinary source-scale tests alone.
 
 ## Architectural blockers that R1 does not solve
 
