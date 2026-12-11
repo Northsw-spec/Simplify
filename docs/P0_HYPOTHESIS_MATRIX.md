@@ -216,3 +216,29 @@ behavior from a formula or a synthetic test.** Scene occluders and
 Eevee transparency ordering can still cause visual P0 changes.
 The original legacy face switching remains the default while
 the hypotheses are falsified.
+
+## Graphical 3D viewport P0 screenshots (manual-only, NOT headless)
+
+`scripts/qa_viewport_orbit_interactive_bfa.py` is a GUI-only
+Bforartists 3.5.1 Text Editor instrument, not an ordinary headless CI
+render script. It finds a visible static Simplify ray-envelope proxy,
+records real `VIEW_3D` screenshot files with explicit
+`RegionView3D.view_rotation`, distance and perspective while keeping
+the proxy transform fixed, and restores the original viewport pose.
+
+Default mode samples all 36 azimuth bin boundaries at two elevations,
+both-pole angular crossings, camera roll at the poles and near-shell
+zoom. `SIMPLIFY_VIEWPORT_DENSE=1` extends the bins through all seven
+nonpolar elevation rows; this requires explicit
+`SIMPLIFY_VIEWPORT_MAX_FRAMES` because GUI screenshot I/O is expensive.
+The output `manifest.json` includes the camera poses and a PNG list.
+To invoke in a graphical Bforartists session, generate a static ray
+envelope first, then open and execute this script in the Text Editor.
+Do NOT run with `-b`. This is opt-in and changes only the view;
+the original view settings are restored in `finally`.
+
+**Important limitation:** scripted viewport redraw/screenshot timings
+include PNG I/O. They are NOT a measurement of actual frame pacing
+under fast mouse navigation. They also do not replace independent
+human examination of every captured contour, depth and viewpoint.
+No rendered screenshot sequence is automatically a full P0 PASS.
