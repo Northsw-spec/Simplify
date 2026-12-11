@@ -16,6 +16,7 @@ on:
       - scripts/smoke_orbit_opposed_eye_bfa.py
       - scripts/smoke_orbit_multiaxis_p0_bfa.py
       - scripts/smoke_orbit_bspline_bfa.py
+      - tests/test_orbit_wiring.py
       - scripts/qa_orbit_xyz_ab_bfa.py
       - scripts/qa_suzanne_eevee_bfa.py
       - scripts/qa_orbit_p0_suzanne_bfa.py
@@ -53,6 +54,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libegl1 libxrender1 libxi6 libxkbcommon0
+      - name: Check P0 spline constructor wiring before downloading BFA
+        run: python -m unittest discover -s tests -p test_orbit_wiring.py -v
       - name: Download exact Bforartists 3.5.1 release, verify SHA256
         shell: bash
         run: |
