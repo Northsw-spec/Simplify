@@ -219,7 +219,16 @@ class SIMPLIFY_OT_generate(bpy.types.Operator):
                                                   context.scene.camera,
                                                   projection_methods[index],
                                                   depth_steps, depth_refine_steps, settings.multiview_steps,
-                                                  settings.use_layered_visibility)
+                                                  settings.use_layered_visibility,
+                                                  p0_angular_kernel=(
+                                                      settings.p0_angular_kernel
+                                                      if projection_methods[index]=='ORBIT_ENVELOPE'
+                                                      else 'C1'),
+                                                  p0_shell_face_policy=(
+                                                      settings.p0_shell_face_policy
+                                                      if projection_methods[index] in {
+                                                          'ORBIT_ENVELOPE','ORBIT_XYZ_ENVELOPE'}
+                                                      else 'LEGACY_SWITCH'))
                 else:
                     proxy = make_proxy(source, frames[index], material,
                                        index, len(sources), resolution)

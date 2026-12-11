@@ -43,5 +43,28 @@ class OrbitKernelWiringTests(unittest.TestCase):
         self.assertIsInstance(kwargs['shell_face_policy'],ast.Name)
         self.assertEqual(kwargs['shell_face_policy'].id,'p0_shell_face_policy')
 
+    def test_ui_exposes_both_opt_in_p0_hypotheses(self):
+        tree=ast.parse((ROOT/'simplify/ui.py').read_text(encoding='utf-8'))
+        settings=next(c for c in tree.body if isinstance(c,ast.ClassDef)
+                      and c.name=='SIMPLIFY_PG_settings')
+        properties={n.target.id for n in settings.body
+                    if isinstance(n,ast.AnnAssign)
+                    and isinstance(n.target,ast.Name)}
+        self.assertTrue({'p0_angular_kernel','p0_shell_face_policy'}<=properties)
+
+    def test_operator_forwards_opt_in_values_to_proxy_constructor(self):
+        tree=ast.parse((ROOT/'simplify/operators.py').read_text(encoding='utf-8'))
+        calls=[node for node in ast.walk(tree) if isinstance(node,ast.Call)
+               and isinstance(node.func,ast.Name)
+               and node.func.id=='make_volumetric_proxy']
+        self.assertEqual(len(calls),1)
+        keywords={k.arg:k.value for k in calls[0].keywords}
+        self.assertIn('p0_angular_kernel',keywords)
+        self.assertIn('p0_shell_face_policy',keywords)
+        # Both selectors are explicitly conditioned: do not accidentally
+        # pass C2 into unsupported XYZ or legacy non-orbit geometries.
+        self.assertIsInstance(keywords['p0_angular_kernel'],ast.IfExp)
+        self.assertIsInstance(keywords['p0_shell_face_policy'],ast.IfExp)
+
 if __name__=='__main__':
     unittest.main()

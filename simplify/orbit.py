@@ -134,7 +134,7 @@ def make_orbit_material(image, center, source_rotation,
     Continuous weights do not prove view-dependent geometry correctness;
     foreground edges may ghost and alpha can widen silhouettes.
     """
-    if shell_face_policy not in {'LEGACY_SWITCH','BACKFACE_ONLY'}:
+    if shell_face_policy not in {'LEGACY_SWITCH','BACKFACE_ONLY','SOFT_SWITCH'}:
         raise ValueError('Unknown static shell face policy')
     if shell_face_policy=='BACKFACE_ONLY' and not static_envelope:
         raise ValueError('Backface-only policy requires a static shell')
@@ -777,22 +777,52 @@ def make_orbit_material(image, center, source_rotation,
             links.new(local_camera.outputs['Vector'], split_camera.inputs['Vector'])
             inside_or_near = 1.0
             for axis in 'XYZ':
-                inside_or_near = f('MULTIPLY', inside_or_near,
-                    f('LESS_THAN', f('ABSOLUTE', split_camera.outputs[axis]),
-                      envelope_half_extent + .25))
+                axis_distance = f('ABSOLUTE', split_camera.outputs[axis])
+                if shell_face_policy=='SOFT_SWITCH':
+                    # Use the near face beyond shell+margin, back face at or
+                    # inside the shell, and C1 smoothly transfer in between.
+                    # The margin lies OUTSIDE the physical shell so a near
+                    # face cannot disappear before the back face takes over.
+                    t=f('MAXIMUM',0.,f('MINIMUM',1.,
+                        f('DIVIDE',f('SUBTRACT',axis_distance,
+                                              envelope_half_extent),.25)))
+                    t2=f('MULTIPLY',t,t)
+                    smooth=f('MULTIPLY',t2,
+                        f('SUBTRACT',3.,f('MULTIPLY',2.,t)))
+                    axis_inside=f('SUBTRACT',1.,smooth)
+                else:
+                    axis_inside=f('LESS_THAN',axis_distance,
+                                  envelope_half_extent + .25)
+                inside_or_near=f('MULTIPLY',inside_or_near,axis_inside)
             backfacing = geometry.outputs['Backfacing']
-            show_back = f('MULTIPLY', inside_or_near, backfacing)
-            show_front = f('MULTIPLY',
-                f('SUBTRACT', 1., inside_or_near),
-                f('SUBTRACT', 1., backfacing))
-            face_weight = f('ADD', show_front, show_back)
-            if shell_face_policy=='BACKFACE_ONLY':
-                # P0 candidate: use the far/exit rasterization face for
-                # BOTH outside and inside. Eliminates the hard world-space
-                # FRONT/BACK selection threshold. This changes scene-depth
-                # and far-clip behavior; compare rather than promote blindly.
-                face_weight=backfacing
-            alpha = f('MULTIPLY', alpha, face_weight)
+            if shell_face_policy=='SOFT_SWITCH':
+                # If both transparent surfaces sample identical virtual-ray
+                # colors, layering alphas preserves the original opacity:
+                # A_back=A*w and A_front=A*(1-w)/(1-A*w), so
+                # 1-(1-A_back)*(1-A_front) = A at every transition.
+                # This avoids a 0.5 -> 0.4375 -> 0.5 opacity dip from
+                # naively using A*w on BOTH surfaces. Actual EEVEE blend
+                # ordering and scene occlusion remain separate P0 risks.
+                back_alpha=f('MULTIPLY',alpha,inside_or_near)
+                front_alpha=f('DIVIDE',
+                    f('MULTIPLY',alpha,
+                        f('SUBTRACT',1.,inside_or_near)),
+                    f('MAXIMUM',1e-8,f('SUBTRACT',1.,back_alpha)))
+                alpha=f('ADD',
+                    f('MULTIPLY',backfacing,back_alpha),
+                    f('MULTIPLY',f('SUBTRACT',1.,backfacing),
+                                 front_alpha))
+            else:
+                show_back=f('MULTIPLY',inside_or_near,backfacing)
+                show_front=f('MULTIPLY',
+                    f('SUBTRACT',1.,inside_or_near),
+                    f('SUBTRACT',1.,backfacing))
+                face_weight=f('ADD',show_front,show_back)
+                if shell_face_policy=='BACKFACE_ONLY':
+                    # Real EEVEE far-clip counterexample: this simpler
+                    # policy goes transparent when the exit face is clipped.
+                    face_weight=backfacing
+                alpha=f('MULTIPLY',alpha,face_weight)
 
         emission = nodes.new('ShaderNodeEmission')
         links.new(output_color, emission.inputs['Color'])
@@ -810,7 +840,11 @@ def make_orbit_material(image, center, source_rotation,
             else ('ORBIT_XYZ' if position_image is not None else 'ORBIT'))
         material['simplify_static_ray_envelope'] = bool(static_envelope)
         material['simplify_envelope_camera_side_gate'] = bool(
-            static_envelope and shell_face_policy=='LEGACY_SWITCH')
+            static_envelope and shell_face_policy!='BACKFACE_ONLY')
+        material['simplify_envelope_soft_width'] = (
+            .25 if static_envelope and shell_face_policy=='SOFT_SWITCH' else 0.)
+        material['simplify_envelope_soft_alpha_preserved'] = bool(
+            static_envelope and shell_face_policy=='SOFT_SWITCH')
         material['simplify_envelope_face_policy'] = (
             shell_face_policy if static_envelope else 'NOT_APPLICABLE')
         material['simplify_envelope_near_clip_margin'] = (

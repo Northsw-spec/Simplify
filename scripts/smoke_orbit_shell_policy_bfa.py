@@ -1,8 +1,10 @@
 """Research two independently motivated P0 raster shell face policies.
 
 LEGACY_SWITCH chooses near/far by a hard camera-inside threshold.
-BACKFACE_ONLY always rasterizes the exit face, eliminating that switch,
-but can move depth behind scene objects or the camera far clipping plane.
+BACKFACE_ONLY uses only exit faces, risking far clipping.
+SOFT_SWITCH crossfades near/far shell alpha analytically without an abrupt
+camera distance threshold, retaining the near surface at short far clips.
+All are research candidates; scene-depth/occlusion remains unverified.
 Real Bforartists 3.5.1 EEVEE, not a pure math or launch-only check.
 No policy is promoted to release by this experiment.
 """
@@ -76,7 +78,7 @@ def alpha(frame):
 
 q=math.sqrt(.5)
 cases={}
-for dist in (8.,3.005,3.,2.995,2.755,2.75,2.745,.5,0.):
+for dist in (8.,3.005,3.,2.995,2.95,2.875,2.8,2.755,2.75,2.745,.5,0.):
     cases['axis_%.3f'%dist]=((dist,0.,0.),(1.,0.,0.),(0.,1.,0.))
 for dist in (3.005,3.,2.995):
     cases['diagonal_%.3f'%dist]=((dist,dist,0.),(q,q,0.),(-q,q,0.))
@@ -93,7 +95,7 @@ results={}
 frames={}
 proxies=[]
 with tempfile.TemporaryDirectory(prefix='simplify_facepolicy_') as output:
-    for policy in ('LEGACY_SWITCH','BACKFACE_ONLY'):
+    for policy in ('LEGACY_SWITCH','BACKFACE_ONLY','SOFT_SWITCH'):
         view(*cases['axis_8.000'])
         proxy=make_volumetric_proxy(
             source,(center,5.,rotation),atlas,None,0,1,
@@ -103,7 +105,9 @@ with tempfile.TemporaryDirectory(prefix='simplify_facepolicy_') as output:
         assert not proxy.constraints
         assert proxy.active_material['simplify_envelope_face_policy']==policy
         assert proxy.active_material['simplify_envelope_camera_side_gate']==(
-            policy=='LEGACY_SWITCH')
+            policy!='BACKFACE_ONLY')
+        assert proxy.active_material['simplify_envelope_soft_width']==(
+            .25 if policy=='SOFT_SWITCH' else 0.)
         before=tuple(tuple(row) for row in proxy.matrix_world)
         results[policy]={}
         for name,(pos,out,right) in cases.items():
@@ -116,21 +120,27 @@ with tempfile.TemporaryDirectory(prefix='simplify_facepolicy_') as output:
             frames[(policy,name)]=data_rgba
             value=alpha(data_rgba)
             assert .40<value<.60,(policy,name,value)
+            if policy=='SOFT_SWITCH':
+                assert abs(value-.5)<.045,(
+                    'Two-surface alpha compensation failed',name,value)
             results[policy][name]=value
         # Both policies run under identical scene + camera, but only
         # backface-only eliminates the finite camera-side switch.
         proxy.hide_render=True
         proxy.hide_set(True)
     differences={
-        name:compare_rgba(frames['LEGACY_SWITCH',name],
-                          frames['BACKFACE_ONLY',name])
-        for name in cases
+        policy:{
+            name:compare_rgba(frames['LEGACY_SWITCH',name],
+                              frames[policy,name])
+            for name in cases
+        }
+        for policy in ('BACKFACE_ONLY','SOFT_SWITCH')
     }
     # Expose an independent failure mode: the far/exit face can be clipped
     # when near face would remain in range. This is measured, not suppressed.
     clip_results={}
     data.clip_end=8.0
-    for policy,proxy in zip(('LEGACY_SWITCH','BACKFACE_ONLY'),proxies):
+    for policy,proxy in zip(('LEGACY_SWITCH','BACKFACE_ONLY','SOFT_SWITCH'),proxies):
         proxy.hide_render=False
         proxy.hide_set(False)
         view(*cases['axis_8.000'])
@@ -140,6 +150,9 @@ with tempfile.TemporaryDirectory(prefix='simplify_facepolicy_') as output:
         clip_results[policy]=alpha(samples(path))
         proxy.hide_render=True
         proxy.hide_set(True)
+assert clip_results['BACKFACE_ONLY']<.01,clip_results
+assert abs(clip_results['SOFT_SWITCH']-
+           clip_results['LEGACY_SWITCH'])<.055,clip_results
 print('P0_SHELL_POLICY_REAL_EEVEE_RESEARCH_PASS',{
     'cases':len(cases),
     'center_alpha':results,

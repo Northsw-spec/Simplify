@@ -143,3 +143,76 @@ resolution limits do not prove final fidelity. Artifacts:
 not itself certify P0, does not verify interactive VIEW_3D redraw timing,
 and cannot guarantee no image-space jumps for every possible continuous
 camera path. Real-world EEVEE P0 acceptance stays blocked.
+
+## Opt-in manual A/B controls in the Bforartists sidebar
+
+The addon sidebar can expose **P0 Angular Kernel** under
+`ORBIT_ENVELOPE`: `C1` (unchanged default) and `BSPLINE_AZ`
+(experimental, 8 color texture nodes). Only the color static-envelope
+mode accepts this C2 option; XYZ continues to use the previous
+four-neighbor C1 shader until real-source correspondence motion is
+validated. The **P0 Shell Face** control is available in static color
+and static XYZ envelope: `LEGACY_SWITCH` (unchanged default) versus
+`BACKFACE_ONLY` (independent clip/occlusion hypothesis).
+
+The UI still displays **P0 snap-free 360 orbit NOT VERIFIED**. Users
+can compare continuous motion in a genuine 3D viewport after rendering
+both modes; input controls do not certify the outcome. The headless
+BFA test `scripts/smoke_orbit_ui_options_bfa.py` validates that both
+options register, persist in scene properties for the session, and
+that defaults remain unchanged; an AST test also validates operator
+forwarding, including C2 rejection for unsupported XYZ modes.
+
+## Real-source C2-vs-C1 motion countercheck (not synthetic pixels)
+
+`scripts/qa_orbit_bspline_suzanne_bfa.py` reproduces both actual
+Bforartists 3.5.1 EEVEE shaders on **genuine** source Suzanne captures
+around the real 310-degree bin boundary: the union of five independent
+capture poses `290,300,310,320,330` degrees, with actual source
+references at `309.5,310.0,310.5` degrees. This union matters:
+the spline's four-tap support changes at the 310-degree boundary, so
+a mere four tiles would silently use an unrelated placeholder at
+309.5 degrees and falsely attribute a failure to the spline.
+
+The controlled A/B reports premultiplied three-frame midpoint
+residual plus **first-order motion retention against the original
+source** for both C1 and BSPLINE_AZ, without interpreting a low
+second derivative as evidence of correct motion. It **does not**
+automatically promote C2 on synthetic atlas improvements alone.
+The same source geometry, camera and capture FOV are used for both
+variants; source is hidden for proxy-only rendering.
+
+This small actual-geometry test does not certify every azimuth,
+elevation, zoom distance, scene-depth interaction, fast orbit, or
+interactive VIEW_3D redraw. P0 remains NOT VERIFIED pending those.
+
+## 2026-12-11 — real EEVEE falsification of BACKFACE_ONLY and soft transfer
+
+Official real Bforartists 3.5.1 EEVEE
+[run 48678621724](https://github.com/Northsw-spec/Simplify/actions/runs/48678621724)
+**PASSED the controlled A/B**: legacy and backface-only produced
+pixel-identical RGBA in 15 static-shell test poses. **But with a short
+camera far clip** the backface-only mode disappeared at the center
+(alpha 0) whereas legacy retained alpha 0.502. This is a decisive
+counterexample to backface-only as a universal P0 solution. It remains
+opt-in research, never default.
+
+A *different* opt-in `SOFT_SWITCH` hypothesis now combines the
+near surface and the exit surface over a C1-smooth outside-shell
+transition zone of width 0.25 world units. Its independent no-bpy
+reference implementation `simplify/orbit_shell_face_math.py` and
+`tests/test_orbit_shell_face_math.py` express the intended property:
+if both surfaces sample exactly the same virtual-ray color and have
+original alpha A, use `A_back=A*w` and
+`A_front=A*(1-w)/(1-A*w)`, so their alpha composite is exactly
+A throughout the transfer. Naive `A*w` on both surfaces would dip
+from alpha 0.5 to 0.4375 at half weight. The actual EEVEE shader
+uses this formula and a C1 smoothstep camera-distance transfer.
+
+The EEVEE A/B includes the critical interval from 2.75 (shell
+surface) to 3.0 (legacy gate) and an explicitly adverse far
+clipping configuration. **Do not infer production-ready depth
+behavior from a formula or a synthetic test.** Scene occluders and
+Eevee transparency ordering can still cause visual P0 changes.
+The original legacy face switching remains the default while
+the hypotheses are falsified.

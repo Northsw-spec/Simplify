@@ -17,6 +17,25 @@ class SIMPLIFY_PG_settings(bpy.types.PropertyGroup):
                ('SINGLE', 'Legacy ray/depth experiment', 'Expensive, incomplete ray-box / depth-march comparison')],
         default='SINGLE',
     )
+    p0_angular_kernel: EnumProperty(
+        name='P0 Angular Kernel',
+        description='Opt-in camera-motion experiment. C2 azimuth interpolates with 8 texture nodes but is NOT full-sphere P0 verified',
+        items=[
+            ('C1','Baseline C1 (4 atlas samples)','Current four-sample atlas interpolation; zero angular weight slope at capture bins'),
+            ('BSPLINE_AZ','C2 azimuth spline (8 atlas samples)','Four periodic azimuth taps times two elevation rows; non-stalling weights; experimental and potentially blurrier'),
+        ],
+        default='C1',
+    )
+    p0_shell_face_policy: EnumProperty(
+        name='P0 Shell Face',
+        description='Opt-in face-selection experiment. Backface-only can be clipped or occluded at depth',
+        items=[
+            ('LEGACY_SWITCH','Baseline shell switch','Choose near or far shell face using existing hard camera-side threshold'),
+            ('BACKFACE_ONLY','Backface-only (experimental)','No hard camera-side switch; exit face may be clipped or incorrectly occluded'),
+            ('SOFT_SWITCH','Soft switch (experimental)','C1 shell-side transition with analytically compensated two-layer alpha; EEVEE occlusion unverified'),
+        ],
+        default='LEGACY_SWITCH',
+    )
     tile_resolution: EnumProperty(
         name='Tile Resolution',
         description='Per captured view: 6 legacy views or 324 orbit atlas slots (254 distinct renders)',
@@ -103,6 +122,16 @@ class SIMPLIFY_PT_main(bpy.types.Panel):
         invalid_xyz_resolution = xyz_mode and int(settings.tile_resolution) > 128
         if orbit_mode:
             column.label(text='254 distinct EEVEE captures; 324 atlas slots', icon='INFO')
+        if settings.geometry_mode == 'ORBIT_ENVELOPE':
+            column.prop(settings, 'p0_angular_kernel')
+            if settings.p0_angular_kernel == 'BSPLINE_AZ':
+                column.label(text='C2: 8 atlas samples, NOT P0 verified', icon='ERROR')
+        if settings.geometry_mode in {'ORBIT_ENVELOPE','ORBIT_XYZ_ENVELOPE'}:
+            column.prop(settings, 'p0_shell_face_policy')
+            if settings.p0_shell_face_policy == 'BACKFACE_ONLY':
+                column.label(text='Backface mode may clip/occlude!', icon='ERROR')
+            elif settings.p0_shell_face_policy == 'SOFT_SWITCH':
+                column.label(text='Soft shell: alpha/scene depth NOT verified', icon='ERROR')
         if invalid_xyz_resolution:
             column.label(text='XYZ: select 32, 64 or 128 px before Generate', icon='ERROR')
         if settings.geometry_mode == 'SINGLE':
