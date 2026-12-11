@@ -1,0 +1,67 @@
+name: P0 single-plane architecture feasibility
+on:
+  push:
+    branches:
+      - feature/bfa351-impostor-foundation
+    paths:
+      - .github/workflows/p0-architecture.yml
+      - simplify/single_plane_basis.py
+      - tests/test_single_plane_basis.py
+      - scripts/probe_p0_material_displacement_bfa.py
+      - scripts/smoke_p0_single_plane_coverage_bfa.py
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: p0-architecture-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-eevee-geometry:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      MESA_LOADER_DRIVER_OVERRIDE: llvmpipe
+    steps:
+      - uses: actions/checkout@v4
+      - name: P0 pure geometry tests and syntax
+        run: |
+          python3 -m compileall -q simplify/single_plane_basis.py \
+            tests/test_single_plane_basis.py \
+            scripts/probe_p0_material_displacement_bfa.py \
+            scripts/smoke_p0_single_plane_coverage_bfa.py
+          python3 -m unittest discover -s tests -p test_single_plane_basis.py -v
+      - name: Install headless OpenGL/X
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            xvfb libgl1-mesa-dri libegl1 libxrender1 libxi6 libxkbcommon0
+      - name: Exact Bforartists 3.5.1 runtime and SHA256
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 2 --connect-timeout 15 --max-time 240 \
+            -o /tmp/bforartists351.tar.xz \
+            https://github.com/Bforartists/Bforartists/releases/download/v3.5.1/Bforartists-3-5-1-Linux.tar.xz
+          echo "a179a87cd295c7d1df4aad0aab4c4a2b14665aa21fd2e822b3583bfba6ed5b6a  /tmp/bforartists351.tar.xz" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/bfa351"
+          tar -xJf /tmp/bforartists351.tar.xz -C "$RUNNER_TEMP/bfa351"
+          BIN=$(find "$RUNNER_TEMP/bfa351" -type f -name bforartists -print -quit)
+          test -n "$BIN"
+          chmod +x "$BIN"
+          echo "BFA_BIN=$BIN" >> "$GITHUB_ENV"
+          rm /tmp/bforartists351.tar.xz
+      - name: P0-R1 falsify material-driven true geometry displacement
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/probe_p0_material_displacement_bfa.py
+      - name: P0-R1 verify conservative physical single-quad screen coverage
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/smoke_p0_single_plane_coverage_bfa.py
