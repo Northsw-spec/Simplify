@@ -22,7 +22,7 @@ from mathutils import Matrix,Vector
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from simplify.atlas import make_atlas
 from simplify.capture import object_frame,capture_sources
-from simplify.single_plane_basis import cover_source_with_one_plane
+from simplify.single_plane_runtime import pose_single_plane
 from simplify.virtual_planes_nodes import make_virtual_planes_material
 from simplify.volumetric import make_volumetric_material
 
@@ -61,7 +61,6 @@ for poly in source.data.polygons:
                          2 if y > .03 else 3)
 bpy.context.view_layer.update()
 center,side,rotation=object_frame(source)
-world_bounds=tuple(tuple(source.matrix_world @ Vector(c)) for c in source.bound_box)
 
 camdata=bpy.data.cameras.new("R2 real capture comparison camera")
 camdata.type='PERSP'
@@ -142,14 +141,10 @@ for name,mode,angle in poses:
     cam.location=center+5*backward
     cam.rotation_mode='QUATERNION'
     cam.rotation_quaternion=Matrix((right,up,backward)).transposed().to_quaternion()
-    frame=cover_source_with_one_plane(
-        world_bounds,tuple(center),tuple(cam.location),
-        tuple(right),tuple(up),tuple(backward),
-        projection='PERSP',near_clip=camdata.clip_start,margin=.05)
-    for vertex,co in zip(quadmesh.vertices,frame.corners):
-        vertex.co=co
-    quadmesh.update()
     source.hide_render=False
+    frame=pose_single_plane(
+        source,proxy,tuple(cam.location),cam.rotation_quaternion,
+        projection='PERSP',near_clip=camdata.clip_start,margin=.05)
     proxy.hide_render=True
     true_rgba=render_rgba(directory,name+'_source')
     assert sum(true_rgba[3::4])>50,(name,'no original source pixels')

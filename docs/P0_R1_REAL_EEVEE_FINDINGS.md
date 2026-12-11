@@ -103,14 +103,61 @@ by itself prove full temporal continuity, even if its three scalar values
 are numerically close. **This specific CENTER_BLEND_1 candidate fails
 fidelity and cannot be promoted as the Murphy core.**
 
-**Next independent falsifier:** compare this historical color-fusion material
-against a truly geometric per-fragment ray/AABB front-face candidate
-('RAYBOX') using EXACTLY the same six captures and R1-covered one quad.
-The raybox candidate is itself an older, separately known-limited
-implementation, not a secretly preferred new renderer. The updated R2
-script writes exact side-by-side source/center-blend/raybox PNGs and a
-'metrics.json' artifact for direct inspection. **No RAYBOX outcome is
-claimed before that comparison actually runs.**
+### Second native R2 run — same source, two competing projection hypotheses
+
+[Real EEVEE run #48684289461](https://github.com/Northsw-spec/Simplify/actions/runs/48684289461)
+**PASS as a completed experiment**. Exactly the same original Suzanne,
+six true capture images, camera poses, atlas, correctly sized one-quad
+physical geometry and output settings. Only the shader selection changed:
+
+| Angle | CENTER_BLEND_1 IoU | RAYBOX geometric first-face IoU |
+|---|---:|---:|
+| yaw 0° | 0.88579 | 0.50074 |
+| yaw 30° | **0.70415** | **0.15253** |
+| yaw 44.8° | 0.73594 | 0.30662 |
+| yaw 45° | 0.73712 | 0.30916 |
+| yaw 45.2° | 0.73669 | 0.30933 |
+| yaw 90° | 0.86961 | 0.46772 |
+| north 89° | 0.81968 | 0.59155 |
+| north 90° | 0.81133 | 0.59569 |
+| north 91° | 0.80631 | 0.59667 |
+| **Worst of tested poses** | **0.70415** | **0.15253** |
+
+**Result:** both historical color-only methods are rejected as verified
+general-Suzanne six-view geometry. RAYBOX reproduces the intersections of
+a VIRTUAL CUBE, not the actual irregular 3D surfaces: in the 30° test its
+proxy has 2317 solid pixels against the original's 1257 pixels. Correct
+ray/AABB math does not make the virtual surface equal the source object.
+Center-blending is less wrong in these fixed comparisons but does not solve
+3D correspondence or P0 motion. **Do not try to rescue either by silently
+adding more atlas directions, spline weights, alpha fading or C1/C2 hacks.**
+
+The Actions artifact named 'p0-r2-sixview-real-suzanne' contains **27
+original/center-blend/raybox image comparisons** plus 'metrics.json'.
+[Retrieve it from the run's Artifacts section](https://github.com/Northsw-spec/Simplify/actions/runs/48684289461).
+This artifact was verified present (GitHub artifact ID 16472593327);
+Actions retention expires **2026-12-18**, after which the test can be rerun.
+
+**Interpretation limit:** silhouette IoU and premultiplied RGB MAE are
+spatial-fidelity diagnostics, not a 360° no-snapping acceptance. No
+interactive VIEW_3D motion evidence was collected in this run.
+
+### R1.1 BFA production-oriented geometry adapter
+
+A new 'simplify/single_plane_runtime.py' implements a synchronous,
+non-destructive 'pose_single_plane(source, quad, viewer_position,
+viewer_rotation, ...)' adapter. Its source bounds come from the evaluated
+mesh and matrix (including modifier/negative scale), not a guessed static
+cube. It updates **only the four vertices of a dedicated, unshared card**;
+explicit guards prevent modifying the source or a shared mesh. It accepts
+either an active viewport rotation or a render-camera rotation, so no
+scene-camera TRACK_TO is baked into the math. Both R1 coverage and R2
+genuine-source tests now call the SAME runtime adapter.
+
+**CAUTION:** This adapter alone cannot schedule GUI redraws or make old
+EEVEE true shader-displacement function. It is not a guarantee of
+latency-free multi-viewport operation. Its native tests must be rerun
+after integrating it; source-level code alone is NOT PASS.
 
 ## Architectural blockers that R1 does not solve
 
@@ -131,10 +178,11 @@ claimed before that comparison actually runs.**
 
 ## Next decision and falsification gates
 
-- Read R2 genuine-source output; if it is still visibly wrong with exact
-  card coverage, **do not tune source-image blending as default**. Instead
-  isolate a correctly projected pixel ray/3-virtual-plane intersection and
-  compare it against independent CPU math and true original 3D visibility.
+- **R2 has falsified both color-only baselines** even after correcting quad
+  coverage. Build a minimal source-surface/depth-correspondence oracle tied
+  to actual geometric hits, then compare against the original BVH and real
+  EEVEE before building any new complicated shader. Do not equate cube face
+  selection with actual object surface visibility.
 - Experiment with a **separate runtime geometry mechanism** for actual VIEW_3D
   that is independent of the scene camera, with measured frame pacing,
   *before* asserting that physical single-plane operation is viable in

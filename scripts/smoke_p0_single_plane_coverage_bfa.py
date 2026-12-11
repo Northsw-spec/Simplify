@@ -19,7 +19,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from simplify.single_plane_basis import cover_source_with_one_plane
+from simplify.single_plane_runtime import pose_single_plane
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene
@@ -118,17 +118,14 @@ with tempfile.TemporaryDirectory(prefix="simplify_p0_coverage_") as folder:
         camera.location=center+distance*backward
         camera.rotation_mode='QUATERNION'
         camera.rotation_quaternion=Matrix((right,up,backward)).transposed().to_quaternion()
-        frame=cover_source_with_one_plane(
-            world_bounds,tuple(center),tuple(camera.location),
-            tuple(right),tuple(up),tuple(backward),
-            projection='PERSP',near_clip=camera_data.clip_start,margin=.05)
-        # World-space vertices; object transform is identity. No TRACK_TO,
-        # timer, extra shell/cube or second card is involved in this test.
-        for vertex,world in zip(quad_mesh.vertices,frame.corners):
-            vertex.co=world
-        quad_mesh.update()
-
+        # Production-oriented adapter: uses evaluated mesh bounds (including
+        # modifiers), actual camera orientation, and exactly ONE quad.
+        # This synchronous render-camera test is NOT a GUI redraw test.
         source.hide_render=False
+        frame=pose_single_plane(
+            source,quad,tuple(camera.location),camera.rotation_quaternion,
+            projection='PERSP',near_clip=camera_data.clip_start,margin=.05)
+
         quad.hide_render=True
         actual=render_mask(directory,name+"_source")
 
