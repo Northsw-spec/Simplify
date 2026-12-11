@@ -40,7 +40,7 @@ def _voperation(nodes, links, operation, a, b=None):
 
 def make_volumetric_material(image, depth_image, anchor, source_rotation, source_index,
                              source_count, resolution, projection_method, depth_steps, refine_steps=0, fusion_steps=0,
-                             layer_window=False, p0_angular_kernel='C1'):
+                             layer_window=False):
     """Produce six-face virtual box intersection and single color/alpha lookup.
 
     P := source-frame fragment position (Object from anchor); incoming :=
@@ -373,7 +373,7 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
 
 def make_volumetric_proxy(source, frame, image, depth_image, source_index, source_count,
                           resolution, camera, projection_method, depth_steps, refine_steps=0, fusion_steps=0,
-                          layer_window=False):
+                          layer_window=False, p0_angular_kernel='C1'):
     """Return a camera-facing single quad with independent capture-frame empty."""
     center, side, rotation = frame
     matrix = Matrix.Translation(center) @ rotation.to_matrix().to_4x4()
