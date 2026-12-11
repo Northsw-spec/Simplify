@@ -414,7 +414,8 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
                 static_envelope=is_envelope,
                 envelope_half_extent=(envelope_side * .5 if is_envelope else None),
                 angular_kernel=p0_angular_kernel,
-                shell_face_policy=p0_shell_face_policy)
+                shell_face_policy=p0_shell_face_policy,
+                capture_camera_clip_start=camera.data.clip_start)
         elif projection_method == 'VIRTUAL3':
             from .virtual_planes_nodes import make_virtual_planes_material
             material = make_virtual_planes_material(

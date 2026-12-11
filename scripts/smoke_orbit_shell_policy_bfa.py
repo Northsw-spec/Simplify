@@ -78,7 +78,7 @@ def alpha(frame):
 
 q=math.sqrt(.5)
 cases={}
-for dist in (8.,3.005,3.,2.995,2.95,2.875,2.8,2.755,2.75,2.745,.5,0.):
+for dist in (8.,3.20,3.15,3.025,3.005,3.,2.995,2.95,2.90,2.875,2.8,2.755,2.75,2.745,.5,0.):
     cases['axis_%.3f'%dist]=((dist,0.,0.),(1.,0.,0.),(0.,1.,0.))
 for dist in (3.005,3.,2.995):
     cases['diagonal_%.3f'%dist]=((dist,dist,0.),(q,q,0.),(-q,q,0.))
@@ -108,6 +108,12 @@ with tempfile.TemporaryDirectory(prefix='simplify_facepolicy_') as output:
             policy!='BACKFACE_ONLY')
         assert proxy.active_material['simplify_envelope_soft_width']==(
             .25 if policy=='SOFT_SWITCH' else 0.)
+        if policy=='SOFT_SWITCH':
+            assert proxy.active_material['simplify_envelope_capture_near_clip']==(
+                camera.data.clip_start)
+            assert proxy.active_material['simplify_envelope_soft_transfer_start'] >= (
+                proxy.active_material['simplify_near_center_radius']/.65 +
+                camera.data.clip_start*1.5)
         before=tuple(tuple(row) for row in proxy.matrix_world)
         results[policy]={}
         for name,(pos,out,right) in cases.items():

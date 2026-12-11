@@ -27,6 +27,7 @@ class OrbitKernelWiringTests(unittest.TestCase):
         self.assertNotIn('p0_angular_kernel',[a.arg for a in generic.args.args])
         self.assertIn('angular_kernel',[a.arg for a in orbit.args.args])
         self.assertIn('shell_face_policy',[a.arg for a in orbit.args.args])
+        self.assertIn('capture_camera_clip_start',[a.arg for a in orbit.args.args])
 
     def test_keyword_is_forwarded_to_orbit_material_only(self):
         proxy=function(Path('simplify/volumetric.py'),'make_volumetric_proxy')
@@ -42,6 +43,12 @@ class OrbitKernelWiringTests(unittest.TestCase):
         self.assertIn('shell_face_policy',kwargs)
         self.assertIsInstance(kwargs['shell_face_policy'],ast.Name)
         self.assertEqual(kwargs['shell_face_policy'].id,'p0_shell_face_policy')
+        self.assertIn('capture_camera_clip_start',kwargs)
+        clip=kwargs['capture_camera_clip_start']
+        self.assertIsInstance(clip,ast.Attribute)
+        self.assertEqual(clip.attr,'clip_start')
+        self.assertIsInstance(clip.value,ast.Attribute)
+        self.assertEqual(clip.value.attr,'data')
 
     def test_ui_exposes_both_opt_in_p0_hypotheses(self):
         tree=ast.parse((ROOT/'simplify/ui.py').read_text(encoding='utf-8'))

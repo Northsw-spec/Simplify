@@ -11,6 +11,7 @@ matches the analytic two-layer assumption; actual renderer A/B is required.
 import math
 
 DEFAULT_MARGIN=.25
+DEFAULT_CLIP_GUARD=.15
 
 
 def smoothstep(t):
@@ -20,22 +21,25 @@ def smoothstep(t):
     return t*t*(3.-2.*t)
 
 
-def inside_weight(camera_local,half_extent,margin=DEFAULT_MARGIN):
+def inside_weight(camera_local,half_extent,margin=DEFAULT_MARGIN,
+                  clip_guard=DEFAULT_CLIP_GUARD):
     """C1 smooth weight for using the exit/backfacing shell raster side.
 
-    1 when camera is on/inside the shell surface, 0 beyond shell+margin.
-    All three local-space axes participate without hard boolean switches.
+    1 inside the shell and the near-clip guard, 0 beyond
+    shell + clip_guard + margin. C1 across each local XYZ axis.
+    This guards the render-camera near clipping plane at bake time,
+    not independently configured free VIEW_3D clipping.
     """
     if len(camera_local)!=3:
         raise ValueError('Expected 3D local camera position')
     if not all(math.isfinite(x) for x in
-               (*camera_local,half_extent,margin)):
+               (*camera_local,half_extent,margin,clip_guard)):
         raise ValueError('Non-finite shell transfer')
-    if half_extent<=0 or margin<=0:
+    if half_extent<=0 or margin<=0 or clip_guard<0:
         raise ValueError('Shell half extent and margin must be positive')
     weight=1.
     for coordinate in camera_local:
-        t=(abs(coordinate)-half_extent)/margin
+        t=(abs(coordinate)-(half_extent+clip_guard))/margin
         weight*=1.-smoothstep(t)
     return weight
 

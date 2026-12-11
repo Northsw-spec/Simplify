@@ -242,3 +242,39 @@ include PNG I/O. They are NOT a measurement of actual frame pacing
 under fast mouse navigation. They also do not replace independent
 human examination of every captured contour, depth and viewpoint.
 No rendered screenshot sequence is automatically a full P0 PASS.
+
+## 2026-12-11 — real EEVEE C2 Suzanne motion, and near-clip counterexample
+
+**Genuine 5-source-capture EEVEE A/B (run 48679789936):**
+At 309.5→310.0→310.5 degrees, original Suzanne first-order
+visible motion is 0.2591 then 0.3340. The stationary C1 shell gives
+0.1030 (39.8% of source) then 0.1015 (30.4%), whereas opt-in C2
+gives 0.1465 (56.5%) and 0.1425 (42.7%). Thus C2 increases measured
+motion retention, rather than only changing synthetic RGB values.
+The C2 second-order midpoint visible residual is 0.03467 vs 0.03955
+for C1 in this local test. C2 is **still slower than the source** and
+other elevations, real XYZ, geometry correspondence, viewport redraw
+and full 360 orbit are NOT VERIFIED.
+
+**Soft-shell hypothesis failed initial real EEVEE:** The first
+`SOFT_SWITCH` implementation assumed that both front/near and
+back/exit faces could blend wherever the camera's XYZ coordinate lay
+between the physical shell and shell+0.25. At camera x=2.800, the
+shell's front face is only 0.05 from the camera, **closer than the
+Bforartists render camera's 0.10 near clip**. The first official BFA
+run 48679789936 failed its own alpha invariant with center alpha
+0.45098 rather than 0.5. This MUST NOT be suppressed as an image
+quality issue: it is a P0 visible attenuation.
+
+**Revised experimental hypothesis:** The alpha-conserving transfer
+only becomes active beyond a conservative **near-clipping guard**:
+`transfer_start = shell_half_extent + max(0.15,
+1.5 * capture_camera.clip_start)`. Back/exit alone is selected
+inside this protected interval, and the smooth transfer to the
+front/entry surface takes a further 0.25 world units. The purely
+mathematical reference and dedicated tests were adjusted to this
+active clip-plane invariant. The real BFA A/B now checks camera
+positions near 2.8, 2.9, 3.025 and 3.15 as well as short far clip.
+A changed clip_start after generation or a separately configured
+VIEW_3D near clip is **still not inherently tracked**, so this
+experimental solution cannot be promoted on scene-camera success alone.

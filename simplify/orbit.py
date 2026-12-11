@@ -124,7 +124,8 @@ def make_orbit_material(image, center, source_rotation,
                         position_image=None, camera_distance=None,
                         capture_perspective=True, static_envelope=False,
                         envelope_half_extent=None,
-                        angular_kernel='C1', shell_face_policy='LEGACY_SWITCH'):
+                        angular_kernel='C1', shell_face_policy='LEGACY_SWITCH',
+                        capture_camera_clip_start=.1):
     """Interpolate four closest spherical capture tiles using ONE atlas.
 
     Adjacent captures are 10 degrees apart in azimuth and 22.5 in
@@ -136,8 +137,20 @@ def make_orbit_material(image, center, source_rotation,
     """
     if shell_face_policy not in {'LEGACY_SWITCH','BACKFACE_ONLY','SOFT_SWITCH'}:
         raise ValueError('Unknown static shell face policy')
-    if shell_face_policy=='BACKFACE_ONLY' and not static_envelope:
+    if shell_face_policy in {'BACKFACE_ONLY','SOFT_SWITCH'} and not static_envelope:
         raise ValueError('Backface-only policy requires a static shell')
+    if not math.isfinite(capture_camera_clip_start) or capture_camera_clip_start <= 0.:
+        raise ValueError('Camera near clipping distance must be positive')
+    # A two-face transfer cannot rely on its near/front contributor until
+    # that physical face is outside the camera clip_start. The previous
+    # SOFT_SWITCH blended directly at the shell surface, and real EEVEE
+    # dropped alpha at camera x=2.8 because the front was near-clipped.
+    # Margin is conservative for the active SCENE camera only; an
+    # independently configured free VIEW_3D clip_start still needs QA.
+    soft_clip_guard=max(.15,1.5*capture_camera_clip_start)
+    soft_transfer_start=(
+        envelope_half_extent + soft_clip_guard
+        if static_envelope and shell_face_policy=='SOFT_SWITCH' else 0.)
     if angular_kernel not in {'C1', 'BSPLINE_AZ'}:
         raise ValueError('Unknown orbit angular kernel')
     if angular_kernel == 'BSPLINE_AZ' and (not static_envelope or
@@ -779,13 +792,14 @@ def make_orbit_material(image, center, source_rotation,
             for axis in 'XYZ':
                 axis_distance = f('ABSOLUTE', split_camera.outputs[axis])
                 if shell_face_policy=='SOFT_SWITCH':
-                    # Use the near face beyond shell+margin, back face at or
-                    # inside the shell, and C1 smoothly transfer in between.
-                    # The margin lies OUTSIDE the physical shell so a near
-                    # face cannot disappear before the back face takes over.
+                    # Camera clip_start may remove the near face when its
+                    # distance is only .05 world units from the eye. Use
+                    # back alpha ALONE until the near face is safely beyond
+                    # the scene-camera clipping plane. Then transfer C1
+                    # smoothly over another .25 world units.
                     t=f('MAXIMUM',0.,f('MINIMUM',1.,
                         f('DIVIDE',f('SUBTRACT',axis_distance,
-                                              envelope_half_extent),.25)))
+                                              soft_transfer_start),.25)))
                     t2=f('MULTIPLY',t,t)
                     smooth=f('MULTIPLY',t2,
                         f('SUBTRACT',3.,f('MULTIPLY',2.,t)))
@@ -845,6 +859,10 @@ def make_orbit_material(image, center, source_rotation,
             .25 if static_envelope and shell_face_policy=='SOFT_SWITCH' else 0.)
         material['simplify_envelope_soft_alpha_preserved'] = bool(
             static_envelope and shell_face_policy=='SOFT_SWITCH')
+        material['simplify_envelope_soft_transfer_start'] = (
+            soft_transfer_start if static_envelope else 0.)
+        material['simplify_envelope_capture_near_clip'] = (
+            capture_camera_clip_start if static_envelope else 0.)
         material['simplify_envelope_face_policy'] = (
             shell_face_policy if static_envelope else 'NOT_APPLICABLE')
         material['simplify_envelope_near_clip_margin'] = (
