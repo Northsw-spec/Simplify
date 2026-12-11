@@ -11,6 +11,7 @@ on:
       - scripts/probe_p0_material_displacement_bfa.py
       - scripts/smoke_p0_single_plane_coverage_bfa.py
       - scripts/probe_p0_sixview_real_source_bfa.py
+      - scripts/probe_p0_sixview_visibility_bfa.py
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,6 +33,7 @@ jobs:
             simplify/single_plane_runtime.py \
             tests/test_single_plane_basis.py \
             scripts/probe_p0_material_displacement_bfa.py \
+            scripts/probe_p0_sixview_visibility_bfa.py \
             scripts/smoke_p0_single_plane_coverage_bfa.py
           python3 -m unittest discover -s tests -p test_single_plane_basis.py -v
       - name: Install headless OpenGL/X
@@ -68,6 +70,13 @@ jobs:
           xvfb-run -a -s '-screen 0 1280x720x24' \
             "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
             --python scripts/smoke_p0_single_plane_coverage_bfa.py
+      - name: P0-R3 test six-view geometric first-hit information loss
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/probe_p0_sixview_visibility_bfa.py
       - name: P0-R2 genuine six-view Suzanne source-vs-proxy falsification
         shell: bash
         run: |

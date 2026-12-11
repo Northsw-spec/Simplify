@@ -159,6 +159,39 @@ EEVEE true shader-displacement function. It is not a guarantee of
 latency-free multi-viewport operation. Its native tests must be rerun
 after integrating it; source-level code alone is NOT PASS.
 
+## R3: falsify the assumption that six FIRST-HIT views contain every surface
+
+The new 'scripts/probe_p0_sixview_visibility_bfa.py' creates **one
+source mesh**, whose vertex geometry contains a narrow square tube pointing
+diagonally in world XYZ, with a recessed closed end. The mesh's object
+rotation remains identity; therefore six orthographic capture views
+are still the six cardinal local axes.
+
+The test casts a genuine bpy BVHTree perspective sightline down the
+**oblique tunnel** and verifies that the end wall is visible. From that
+same resulting 3D surface point, it casts six corresponding ideal,
+infinite-resolution orthographic first-hit rays and verifies that none
+of those six rays returns the visible interior surface. This is a
+**constructive geometric counterexample**: no texture resolution,
+alpha-weight smoothing, 324-view aesthetic comparison or tile padding
+can recover a 3D point that a particular six-first-hit dataset never
+observed. It does NOT prove that exact visual or continuous P0 appearance
+is impossible with an approximate impostor or a richer capture format,
+and it is NOT a reconstruction of Murphy's private implementation.
+
+**Native experiment outcome: NOT RUN until the dedicated BFA Actions step
+finishes.** If the six first-hit rays do reveal that point, this
+geometry hypothesis/test construction is falsified and must be fixed,
+not relabeled a PASS.
+
+This matters architecturally for correspondence-aware depth/relief
+candidate C: if any source surface can become visible in an intermediate
+view while absent in every capture, a method requires additional
+geometry/depth layers, adaptive extra capture directions, or an honestly
+stated approximation. But **P0 first requires continuous motion**, not
+pixel-identical rendering; the counterexample sets a real
+representational bound, not an excuse to abandon 360° testing.
+
 ## Architectural blockers that R1 does not solve
 
 1. **Free VIEW_3D:** R1 explicitly updates physical vertex locations in
