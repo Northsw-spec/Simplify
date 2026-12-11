@@ -15,8 +15,10 @@ from .single_plane_basis import cover_source_with_one_plane
 def evaluated_world_bounds(source, depsgraph=None):
     """Conservative world-space AABB of TRUE evaluated vertices, modifiers included.
 
-    Bforartists 3.5.1's evaluated Object.bound_box can remain the ORIGINAL
-    unmodified bounds after an Array modifier (native R1b falsification).
+    Object.bound_box cannot serve as reliable evidence for the difference
+    between original mesh bounds and evaluated modifier geometry: BFA may
+    return cached/current extents for either object. Native R1b corrected an
+    invalid test that treated source Object.bound_box as *raw* vertices.
     Read the temporary evaluated mesh's actual vertex positions instead,
     then compute eight source-local min/max corners, transformed to world.
     Always free the temporary mesh. Cost is O(n) per call; a real-time GUI

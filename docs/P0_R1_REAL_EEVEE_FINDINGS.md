@@ -218,9 +218,30 @@ representational bound, not an excuse to abandon 360° testing.
 bounds: an unapplied 3-copy Array modifier expands the original cube,
 and the ONE physical quad must cover ALL actually rendered EEVEE
 source pixels. This is a native regression for evaluated geometry,
-not shader texture correspondence. **Native result: NOT RUN** until
-the corresponding architecture workflow step completes. Do not claim
-modifier support from ordinary source-scale tests alone.
+not shader texture correspondence. **Native result: PASS** in real
+Bforartists 3.5.1 EEVEE, [run #48685960471](https://github.com/Northsw-spec/Simplify/actions/runs/48685960471):
+
+| Measure | Observed value |
+|---|---:|
+| Original raw mesh X maximum (actual source.data vertices) | **0.55792** |
+| Evaluated Array-modifier mesh X maximum | **3.54594** |
+| Rendered source pixels (3 copied cubes) | **312** |
+| Rendered one-quad pixels | **451** |
+| Source pixels outside quad | **0** |
+
+**Important correction:** The first R1b test wrongly used
+'source.bound_box' as a raw pre-modifier baseline, then asserted that
+'evaluated.bound_box' must exceed it. Those object-level cached bounds
+are not reliable evidence of pre-/post-modifier differences. The fixed
+preflight uses actual 'source.data.vertices' for the raw baseline and
+'evaluated.to_mesh()' vertices for the evaluated result; the latter is
+freed with 'to_mesh_clear()'. **We did NOT independently establish that
+'evaluated Object.bound_box' is always stale in BFA.** The adapter now
+avoids this ambiguity by reading the actual evaluated mesh vertices.
+
+This PASS is an offline geometry/raster test, not a GUI-frame-pacing
+measurement. Recomputing evaluated vertices on every mouse move is O(n)
+and requires a cached/invalidation-aware implementation before P0 GUI.
 
 ## Architectural blockers that R1 does not solve
 
