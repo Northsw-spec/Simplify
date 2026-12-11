@@ -1,0 +1,209 @@
+name: Bforartists 3.5.1 EEVEE research
+on:
+  push:
+    branches:
+      - feature/bfa351-impostor-foundation
+    paths:
+      - .github/workflows/bfa351-eevee.yml
+      - scripts/smoke_virtual_bfa.py
+      - scripts/smoke_orbit_billboard_bfa.py
+      - scripts/smoke_orbit_positions_bfa.py
+      - scripts/smoke_orbit_xyz_bfa.py
+      - scripts/smoke_orbit_envelope_bfa.py
+      - scripts/smoke_orbit_ortho_bfa.py
+      - scripts/smoke_orbit_shell_zoom_bfa.py
+      - scripts/smoke_orbit_center_bfa.py
+      - scripts/smoke_orbit_opposed_eye_bfa.py
+      - scripts/smoke_orbit_multiaxis_p0_bfa.py
+      - scripts/smoke_orbit_bspline_bfa.py
+      - scripts/smoke_orbit_shell_policy_bfa.py
+      - scripts/smoke_orbit_ui_options_bfa.py
+      - scripts/qa_orbit_bspline_suzanne_bfa.py
+      - tests/test_orbit_wiring.py
+      - scripts/qa_orbit_xyz_ab_bfa.py
+      - scripts/qa_suzanne_eevee_bfa.py
+      - scripts/qa_orbit_p0_suzanne_bfa.py
+      - simplify/orbit.py
+      - simplify/baked_correspondence.py
+      - simplify/orbit_confidence_math.py
+      - simplify/orbit_near_center_math.py
+      - simplify/orbit_angular_weights.py
+      - simplify/orbit_shell_face_math.py
+      - tests/test_orbit_shell_face_math.py
+      - simplify/atlas.py
+      - simplify/edge_padding.py
+      - simplify/view_tracking.py
+      - simplify/__init__.py
+      - simplify/operators.py
+      - simplify/ui.py
+      - simplify/virtual_planes_nodes.py
+      - simplify/volumetric.py
+      - simplify/capture.py
+      - simplify/atlas.py
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: bfa351-eevee-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  eevee:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 18
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      MESA_LOADER_DRIVER_OVERRIDE: llvmpipe
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux headless rendering dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libegl1 libxrender1 libxi6 libxkbcommon0
+      - name: Compile source and check spline API before downloading BFA
+        run: |
+          python -m compileall -q simplify tests scripts
+          python -m unittest discover -s tests -p test_orbit_wiring.py -v
+      - name: Download exact Bforartists 3.5.1 release, verify SHA256
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 2 --connect-timeout 15 --max-time 240 \
+            -o /tmp/bforartists351.tar.xz \
+            https://github.com/Bforartists/Bforartists/releases/download/v3.5.1/Bforartists-3-5-1-Linux.tar.xz
+          echo "a179a87cd295c7d1df4aad0aab4c4a2b14665aa21fd2e822b3583bfba6ed5b6a  /tmp/bforartists351.tar.xz" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/bfa351"
+          tar -xJf /tmp/bforartists351.tar.xz -C "$RUNNER_TEMP/bfa351"
+          BIN=$(find "$RUNNER_TEMP/bfa351" -type f -name bforartists -print -quit)
+          test -n "$BIN"
+          chmod +x "$BIN"
+          echo "BFA_BIN=$BIN" >> "$GITHUB_ENV"
+          rm /tmp/bforartists351.tar.xz
+      - name: Validate virtual face atlas colors and Generate/Restore in real EEVEE
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/smoke_virtual_bfa.py
+      - name: ORBIT P0 pole/roll/one-card EEVEE smoke (real shader)
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/smoke_orbit_billboard_bfa.py
+      - name: Bake two Suzanne XYZ tiles in actual Bforartists (research foundation)
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/smoke_orbit_positions_bfa.py
+      - name: ORBIT XYZ real shader, EXR atlas and lifecycle smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/smoke_orbit_xyz_bfa.py
+      - name: STATIC ray-envelope 10 camera directions and XYZ compile, no track or timer
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/smoke_orbit_envelope_bfa.py
+      - name: Orthographic orbit follows view orientation with fixed camera position
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/smoke_orbit_ortho_bfa.py
+      - name: P0 zoom-through static shell, alpha and near-clip side switching
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/smoke_orbit_shell_zoom_bfa.py
+      - name: P0 perspective source-center crossing and view direction smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/smoke_orbit_center_bfa.py
+      - name: P0 moving through opposed camera/eye-plane singularity in EEVEE
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/smoke_orbit_opposed_eye_bfa.py
+      - name: P0 competing hypotheses - 15 camera trajectories in real EEVEE
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/smoke_orbit_multiaxis_p0_bfa.py
+      - name: P0 optional orbit kernel and shell face controls load in native BFA
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/smoke_orbit_ui_options_bfa.py
+      - name: P0 non-stalling C2 azimuth spline versus existing C1 kernel
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/smoke_orbit_bspline_bfa.py
+      - name: P0 genuine Suzanne source motion across capture bin C1 versus C2
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/qa_orbit_bspline_suzanne_bfa.py
+      - name: P0 static-shell hard gate versus backface-only hypothesis
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/smoke_orbit_shell_policy_bfa.py
+      - name: Suzanne 310/320-degree actual ORBIT versus ORBIT_XYZ A/B in real EEVEE
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/qa_orbit_xyz_ab_bfa.py
+      - name: Focused Suzanne ORBIT, bin/seam/pole geometry and fidelity diagnostics
+        # The 324-capture golden suite takes minutes; run at an explicit
+        # release/P0 gate, not after every small smoke-test or doc edit.
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[full-p0]')
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24' \
+            "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
+            --python scripts/qa_orbit_p0_suzanne_bfa.py
+      - name: Retain visual evidence even when gate fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bfa351-eevee-visual-evidence
+          if-no-files-found: warn
+          retention-days: 7
+          path: |
+            qa_orbit_xyz_ab/metrics.json
+            qa_orbit_bspline_suzanne/metrics.json
+            qa_orbit_bspline_suzanne/*.png
+            qa_orbit_xyz_ab/*.png
+            qa_orbit_p0/metrics.json
+            qa_orbit_p0/*.png
