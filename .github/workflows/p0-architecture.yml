@@ -73,3 +73,11 @@ jobs:
           xvfb-run -a -s '-screen 0 1280x720x24' \
             "$BFA_BIN" -b --factory-startup --python-exit-code 1 \
             --python scripts/probe_p0_sixview_real_source_bfa.py
+      - name: Preserve R2 genuine source and both proxy comparisons
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: p0-r2-sixview-real-suzanne
+          retention-days: 7
+          if-no-files-found: warn
+          path: qa_p0_sixview_r2/

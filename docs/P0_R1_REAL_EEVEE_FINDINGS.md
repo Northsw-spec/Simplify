@@ -77,7 +77,40 @@ report a poor result while the diagnostic program itself executes correctly.
 Only an original↔proxy image comparison with genuine source geometry can
 determine whether improved card coverage was the main problem.
 
-**Do not claim R2 PASS or FAIL until the native run has executed.**
+### First real R2 run — center-blend historical candidate falsified
+
+[Native Bforartists 3.5.1 EEVEE run #48683857999](https://github.com/Northsw-spec/Simplify/actions/runs/48683857999)
+**PASS as a completed diagnostic**, not as P0 acceptance. Six genuine RGBA
+captures of asymmetrically painted Suzanne, 64px per view; independent 72px
+original/proxy EEVEE comparison with correct R1 quad coverage:
+
+| Pose | Silhouette IoU | Premultiplied RGB MAE (normalized 0–1) |
+|---|---:|---:|
+| yaw 0° | 0.88579 | 0.02728 |
+| yaw 30° | **0.70415** | 0.07194 |
+| yaw 44.8° | 0.73594 | 0.08079 |
+| yaw 45° | 0.73712 | 0.08051 |
+| yaw 45.2° | 0.73669 | 0.08049 |
+| yaw 90° | 0.86961 | 0.04181 |
+| north 89° | 0.81968 | 0.04208 |
+| north 90° | 0.81133 | 0.04430 |
+| north 91° | 0.80631 | 0.04619 |
+
+**Finding:** exact quad coverage did NOT repair source-surface representation.
+The prior three-center-plane color fusion still lacks correct correspondence
+at real intermediate camera poses. The 44.8°–45.2° local trace also does not
+by itself prove full temporal continuity, even if its three scalar values
+are numerically close. **This specific CENTER_BLEND_1 candidate fails
+fidelity and cannot be promoted as the Murphy core.**
+
+**Next independent falsifier:** compare this historical color-fusion material
+against a truly geometric per-fragment ray/AABB front-face candidate
+('RAYBOX') using EXACTLY the same six captures and R1-covered one quad.
+The raybox candidate is itself an older, separately known-limited
+implementation, not a secretly preferred new renderer. The updated R2
+script writes exact side-by-side source/center-blend/raybox PNGs and a
+'metrics.json' artifact for direct inspection. **No RAYBOX outcome is
+claimed before that comparison actually runs.**
 
 ## Architectural blockers that R1 does not solve
 
