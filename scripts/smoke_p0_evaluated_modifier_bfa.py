@@ -34,6 +34,8 @@ source=bpy.context.object
 source.name='R1 source with live Array modifier'
 array=source.modifiers.new(name='Three Actual Copies',type='ARRAY')
 array.count=3
+array.use_relative_offset=True
+array.use_constant_offset=False
 array.relative_offset_displace=(1.5,0,0)
 source.rotation_euler=(0,.08,.04)
 
@@ -63,12 +65,21 @@ scene.collection.objects.link(camera)
 camera.location=(1,0,10)
 scene.camera=camera
 bpy.context.view_layer.update()
-raw=[source.matrix_world @ Vector(p) for p in source.bound_box]
+# The evaluated object's bound_box may expose cached modifier extents.
+# Compare against the actual ORIGINAL mesh vertices, never either Object.bound_box.
+raw=[source.matrix_world @ v.co for v in source.data.vertices]
 deformed=[Vector(p) for p in evaluated_world_bounds(source)]
 assert max(v.x for v in deformed)-min(v.x for v in deformed)>2.0,(
     'Array modifier missing from evaluated bounds')
+print('P0_R1B_COMPARE_BOUNDING',
+      'raw_xmax=%.5f'%max(v.x for v in raw),
+      'evaluated_xmax=%.5f'%max(v.x for v in deformed),
+      'raw_xmin=%.5f'%min(v.x for v in raw),
+      'evaluated_xmin=%.5f'%min(v.x for v in deformed),
+      flush=True)
 assert max(v.x for v in deformed)>max(v.x for v in raw)+.8,(
-    'R1 preflight must detect expanded modifier-generated geometry')
+    'R1 preflight must detect expanded modifier-generated geometry',
+    max(v.x for v in raw),max(v.x for v in deformed))
 
 frame=pose_single_plane(source,quad,
     viewer_position=tuple(camera.location),
