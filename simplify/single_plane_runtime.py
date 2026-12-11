@@ -5,6 +5,7 @@ VIEW_3D region rotation. The adapter deliberately makes NO attempt to decide
 which viewer owns the object, schedule redraws, or claim zero-latency
 multi-viewport operation. Those are independent and still-blocking R3 gates.
 """
+import math
 import bpy
 from mathutils import Vector
 
@@ -12,19 +13,44 @@ from .single_plane_basis import cover_source_with_one_plane
 
 
 def evaluated_world_bounds(source, depsgraph=None):
-    """Object/world coordinates after modifiers and (even negative) scaling.
+    """Conservative world-space AABB of TRUE evaluated vertices, modifiers included.
 
-    Use the evaluated mesh bounding box, NOT the unmodified source bound_box
-    that can miss modifier-generated geometry. This is conservative because
-    an object's local evaluated AABB contains its evaluated surface.
+    Bforartists 3.5.1's evaluated Object.bound_box can remain the ORIGINAL
+    unmodified bounds after an Array modifier (native R1b falsification).
+    Read the temporary evaluated mesh's actual vertex positions instead,
+    then compute eight source-local min/max corners, transformed to world.
+    Always free the temporary mesh. Cost is O(n) per call; a real-time GUI
+    implementation MUST cache/invalidate this result instead of recasting
+    the evaluated mesh on every mouse move.
     """
     if source.type != 'MESH':
         raise ValueError("the source must be a mesh")
     if depsgraph is None:
         depsgraph = bpy.context.evaluated_depsgraph_get()
     evaluated = source.evaluated_get(depsgraph)
-    return tuple(tuple(evaluated.matrix_world @ Vector(corner))
-                 for corner in evaluated.bound_box)
+    temporary = evaluated.to_mesh(preserve_all_data_layers=False,
+                                   depsgraph=depsgraph)
+    try:
+        if temporary is None or not temporary.vertices:
+            raise ValueError("evaluated source has no vertices")
+        minimum = [float('inf')] * 3
+        maximum = [float('-inf')] * 3
+        for vertex in temporary.vertices:
+            co = vertex.co
+            for axis in range(3):
+                value = float(co[axis])
+                if not math.isfinite(value):
+                    raise ValueError("nonfinite evaluated source vertex")
+                minimum[axis] = min(minimum[axis], value)
+                maximum[axis] = max(maximum[axis], value)
+        matrix = evaluated.matrix_world.copy()
+        return tuple(tuple(matrix @ Vector((x,y,z)))
+                     for x in (minimum[0],maximum[0])
+                     for y in (minimum[1],maximum[1])
+                     for z in (minimum[2],maximum[2]))
+    finally:
+        if temporary is not None:
+            evaluated.to_mesh_clear()
 
 
 def pose_single_plane(source, quad, viewer_position, viewer_rotation,
