@@ -373,7 +373,8 @@ def make_volumetric_material(image, depth_image, anchor, source_rotation, source
 
 def make_volumetric_proxy(source, frame, image, depth_image, source_index, source_count,
                           resolution, camera, projection_method, depth_steps, refine_steps=0, fusion_steps=0,
-                          layer_window=False, p0_angular_kernel='C1'):
+                          layer_window=False, p0_angular_kernel='C1',
+                          p0_shell_face_policy='LEGACY_SWITCH'):
     """Return a camera-facing single quad with independent capture-frame empty."""
     center, side, rotation = frame
     matrix = Matrix.Translation(center) @ rotation.to_matrix().to_4x4()
@@ -412,7 +413,8 @@ def make_volumetric_proxy(source, frame, image, depth_image, source_index, sourc
                 capture_perspective=camera.data.type == 'PERSP',
                 static_envelope=is_envelope,
                 envelope_half_extent=(envelope_side * .5 if is_envelope else None),
-                angular_kernel=p0_angular_kernel)
+                angular_kernel=p0_angular_kernel,
+                shell_face_policy=p0_shell_face_policy)
         elif projection_method == 'VIRTUAL3':
             from .virtual_planes_nodes import make_virtual_planes_material
             material = make_virtual_planes_material(

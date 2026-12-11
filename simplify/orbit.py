@@ -124,7 +124,7 @@ def make_orbit_material(image, center, source_rotation,
                         position_image=None, camera_distance=None,
                         capture_perspective=True, static_envelope=False,
                         envelope_half_extent=None,
-                        angular_kernel='C1'):
+                        angular_kernel='C1', shell_face_policy='LEGACY_SWITCH'):
     """Interpolate four closest spherical capture tiles using ONE atlas.
 
     Adjacent captures are 10 degrees apart in azimuth and 22.5 in
@@ -134,6 +134,10 @@ def make_orbit_material(image, center, source_rotation,
     Continuous weights do not prove view-dependent geometry correctness;
     foreground edges may ghost and alpha can widen silhouettes.
     """
+    if shell_face_policy not in {'LEGACY_SWITCH','BACKFACE_ONLY'}:
+        raise ValueError('Unknown static shell face policy')
+    if shell_face_policy=='BACKFACE_ONLY' and not static_envelope:
+        raise ValueError('Backface-only policy requires a static shell')
     if angular_kernel not in {'C1', 'BSPLINE_AZ'}:
         raise ValueError('Unknown orbit angular kernel')
     if angular_kernel == 'BSPLINE_AZ' and (not static_envelope or
@@ -782,6 +786,12 @@ def make_orbit_material(image, center, source_rotation,
                 f('SUBTRACT', 1., inside_or_near),
                 f('SUBTRACT', 1., backfacing))
             face_weight = f('ADD', show_front, show_back)
+            if shell_face_policy=='BACKFACE_ONLY':
+                # P0 candidate: use the far/exit rasterization face for
+                # BOTH outside and inside. Eliminates the hard world-space
+                # FRONT/BACK selection threshold. This changes scene-depth
+                # and far-clip behavior; compare rather than promote blindly.
+                face_weight=backfacing
             alpha = f('MULTIPLY', alpha, face_weight)
 
         emission = nodes.new('ShaderNodeEmission')
@@ -799,7 +809,10 @@ def make_orbit_material(image, center, source_rotation,
              else 'ORBIT_ENVELOPE') if static_envelope
             else ('ORBIT_XYZ' if position_image is not None else 'ORBIT'))
         material['simplify_static_ray_envelope'] = bool(static_envelope)
-        material['simplify_envelope_camera_side_gate'] = bool(static_envelope)
+        material['simplify_envelope_camera_side_gate'] = bool(
+            static_envelope and shell_face_policy=='LEGACY_SWITCH')
+        material['simplify_envelope_face_policy'] = (
+            shell_face_policy if static_envelope else 'NOT_APPLICABLE')
         material['simplify_envelope_near_clip_margin'] = (
             .25 if static_envelope else 0.0)
         material['simplify_near_center_fallback'] = bool(

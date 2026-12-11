@@ -85,3 +85,61 @@ intentionally unchanged pending actual EEVEE A/B evidence.
 and interactive free-viewport footage corroborate a superior behavior,
 a project-level choice of default can be justified by measured evidence,
 not just a green shader compilation test.
+
+## Opt-in rasterization-shell face-policy A/B: H07/H08/H09/H13
+
+A third, independent candidate removes the discontinuous whole-object
+`inside_or_near` switch. `p0_shell_face_policy='BACKFACE_ONLY'` samples
+only the *exit* / backfacing surface for both outside and inside the
+stationary envelope. Since all envelope fragments share the same ray-to-
+virtual-plane mapping, it should avoid changing the physical face at
+an arbitrary camera-distance threshold.
+
+**Important competing failure hypothesis:** always using the far
+shell raster surface can put its physical depth BEHIND other scene
+geometry or even beyond the camera's far clip. These are potential
+P0 visual disappearance/occlusion failures, not 'mere P1 fidelity',
+and they must be measured before promotion. Original
+`LEGACY_SWITCH` remains the default. Neither A/B has been accepted.
+
+Real EEVEE experiment:
+`scripts/smoke_orbit_shell_policy_bfa.py` compares the two policies
+on axial/diagonal camera crossings, poles, at the exact shell surface,
+near the center, and with an intentionally short far clipping plane.
+A direction-coded 50%-opaque atlas detects double layers and missing
+coverage. It also reports whole-image RGBA differences, but cannot
+prove correctness of scene foreground occlusion or free 3D viewport
+timing.
+
+## Explicit full-sphere actual-source acceptance instrument
+
+`scripts/qa_orbit_fullsphere_suzanne_bfa.py` is a **manual-only**
+Bforartists 3.5.1 EEVEE research gate. It targets the **stationary**
+`ORBIT_XYZ_ENVELOPE` or `ORBIT_ENVELOPE` rather than the older
+**rotating single-quad** `ORBIT` candidate used by the legacy
+`qa_orbit_p0_suzanne_bfa.py` script. The two must not be conflated.
+
+The script makes 324 atlas slots from genuine Suzanne EEVEE captures
+(254 rendered distinct views; 70 reused canonical polar views),
+optionally bakes source XYZ via BVH, and evaluates original Suzanne
+against a source-hidden static proxy for camera paths crossing azimuth
+bins, elevation bins, both poles, pole roll, center and zoom. It reports
+visible premultiplied RGBA second difference, relative excess, and
+first-order motion retention; each path is represented by 3 matched
+camera poses. It fails on detected local temporal jumps or frozen
+motion in its sampled trajectories.
+
+**Cost controls:** A preflight bound counts 254 source renders plus
+6 reference/proxy renders per track, and requires explicit
+`SIMPLIFY_FULLSPHERE_MAX_RENDERED_FRAMES` opt-in for dense testing.
+Set `SIMPLIFY_FULLSPHERE_DENSE=1` for all 36 azimuth
+boundaries at all 7 nonpolar elevation rings, plus elevation and pole
+crossings. `SIMPLIFY_FULLSPHERE_CAPTURE_RES` defaults to 16, and
+`SIMPLIFY_FULLSPHERE_OUTPUT_RES` to 64 to keep research viable; those
+resolution limits do not prove final fidelity. Artifacts:
+`qa_orbit_fullsphere/metrics.json` and per-pose images.
+
+**Status: NOT RUN in official BFA yet.** The added instrument does
+not itself certify P0, does not verify interactive VIEW_3D redraw timing,
+and cannot guarantee no image-space jumps for every possible continuous
+camera path. Real-world EEVEE P0 acceptance stays blocked.

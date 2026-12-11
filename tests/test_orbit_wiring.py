@@ -23,8 +23,10 @@ class OrbitKernelWiringTests(unittest.TestCase):
         generic=function(Path('simplify/volumetric.py'),'make_volumetric_material')
         orbit=function(Path('simplify/orbit.py'),'make_orbit_material')
         self.assertIn('p0_angular_kernel',[a.arg for a in proxy.args.args])
+        self.assertIn('p0_shell_face_policy',[a.arg for a in proxy.args.args])
         self.assertNotIn('p0_angular_kernel',[a.arg for a in generic.args.args])
         self.assertIn('angular_kernel',[a.arg for a in orbit.args.args])
+        self.assertIn('shell_face_policy',[a.arg for a in orbit.args.args])
 
     def test_keyword_is_forwarded_to_orbit_material_only(self):
         proxy=function(Path('simplify/volumetric.py'),'make_volumetric_proxy')
@@ -37,6 +39,9 @@ class OrbitKernelWiringTests(unittest.TestCase):
         self.assertIn('angular_kernel',kwargs)
         self.assertIsInstance(kwargs['angular_kernel'],ast.Name)
         self.assertEqual(kwargs['angular_kernel'].id,'p0_angular_kernel')
+        self.assertIn('shell_face_policy',kwargs)
+        self.assertIsInstance(kwargs['shell_face_policy'],ast.Name)
+        self.assertEqual(kwargs['shell_face_policy'].id,'p0_shell_face_policy')
 
 if __name__=='__main__':
     unittest.main()
