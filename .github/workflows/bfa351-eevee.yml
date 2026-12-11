@@ -54,8 +54,10 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libegl1 libxrender1 libxi6 libxkbcommon0
-      - name: Check P0 spline constructor wiring before downloading BFA
-        run: python -m unittest discover -s tests -p test_orbit_wiring.py -v
+      - name: Compile source and check spline API before downloading BFA
+        run: |
+          python -m compileall -q simplify tests scripts
+          python -m unittest discover -s tests -p test_orbit_wiring.py -v
       - name: Download exact Bforartists 3.5.1 release, verify SHA256
         shell: bash
         run: |
