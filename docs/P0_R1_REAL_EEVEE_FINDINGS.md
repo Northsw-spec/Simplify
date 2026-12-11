@@ -1,0 +1,115 @@
+# P0-R1 / P0-R2: native evidence and architecture decision
+
+**2026-12-11.** Same Draft PR #1. **P0 full-sphere NOT VERIFIED.**
+This decision starts the architecture reset from [STYRDOKUMENT.md](../STYRDOKUMENT.md)
+and [MASTERPROMPT.md](../MASTERPROMPT.md).
+
+## R1: one physical quad, independent coverage math
+
+Code:
+- 'simplify/single_plane_basis.py' – pure Python camera-space conservative
+  rectangle, true perspective/orthographic ray intersection with a plane
+  through the source center, exact given supplied camera axes and world-space
+  bounds. Explicitly raises on clipped/behind-near-plane geometry.
+- 'tests/test_single_plane_basis.py' – nine unit tests, 5° sampled 360° yaw,
+  360° meridian, both poles, full camera roll, negative/nonuniform source
+  transform, off-axis center, invalid coordinate frames and near clipping.
+- 'scripts/smoke_p0_single_plane_coverage_bfa.py' – actual EEVEE source
+  silhouette vs exactly one opaque quad physically repositioned using
+  the new math. **No atlas, source shading or interactive GUI involved.**
+
+Evidence: [native Bforartists 3.5.1 Actions run #48683478395](https://github.com/Northsw-spec/Simplify/actions/runs/48683478395),
+**PASS**. The build identifies itself to bpy as **Blender 3.6.0 Alpha**.
+
+| Source camera pose | Source visible pixels | Quad visible pixels | Source pixels outside quad (1px antialias allowance) |
+|---|---:|---:|---:|
+| azimuth 0° | 1574 | 3248 | **0** |
+| azimuth 45° | 1528 | 2880 | **0** |
+| azimuth 179° | 1581 | 3248 | **0** |
+| north 89° | 1523 | 3240 | **0** |
+| north 90° | 1519 | 3132 | **0** |
+| north 91° | 1516 | 3132 | **0** |
+| south 270°, roll 37° | 1517 | 3472 | **0** |
+| oblique yaw 63°, roll 135°, camera closer | 3051 | 5184 | **0** |
+
+This verifies **raster coverage** in those actual samples. It does NOT mean
+the proxy reproduces the source silhouette, depth, texture, hidden geometry,
+scene occlusion, viewport rotation or any six-view picture content.
+The quad is intentionally larger than the original alpha silhouette.
+
+### R1 fatal dependency test: shader material displacement
+
+Code: 'scripts/probe_p0_material_displacement_bfa.py'. For the SAME 96x96
+perspective render and one quad, observe screen alpha coverage:
+
+| Case | Visible pixels |
+|---|---:|
+| Plain physical quad | 1154 |
+| Same quad with ShaderNodeDisplacement -> Material Output Displacement, height +1.5 | **1154** |
+| Same quad, geometrically moved +1.5 toward camera (positive control) | **2914** |
+
+Result printed by actual BFA 3.5.1 EEVEE:
+'P0_R1_REAL_BFA_MATERIAL_DISPLACEMENT ... verdict=INERT_GEOMETRY'.
+**Shader material displacement did NOT displace geometry** in this
+configuration. Material Output has a Displacement input but this does not
+prove Eevee vertex displacement. The physical control proves the camera
+would show a displacement if vertices had actually moved.
+
+**Decision:** do NOT use ShaderNodeDisplacement -> Material Output as
+the single-plane view-facing geometry mechanism in this target release.
+Do NOT blindly port a modern EEVEE Next displacement graph to this older
+EEVEE. A different material mechanism must pass an equally controlled
+physical coverage test before being approved; "node connected" is not enough.
+
+## R2: six-view representation test (historical shader as control)
+
+The next falsifier is 'scripts/probe_p0_sixview_real_source_bfa.py'.
+It captures exactly six source views of asymmetrically colored Suzanne in
+the actual BFA EEVEE, packs the real atlas, displays it on **one correctly
+covering physical quad**, and compares original vs proxy at source axes,
+intermediate 44.8°/45.0°/45.2°, and north-pole 89°/90°/91°.
+
+**Important:** this R2 test uses the previous 'CENTER_BLEND_1' shader on
+purpose as a challenged **historical control**. It is not a new preferred
+Murphy reconstruction, and does not silently promote C1/C2 or 324 captures.
+The test records IoU and premultiplied RGBA-based color difference and may
+report a poor result while the diagnostic program itself executes correctly.
+Only an original↔proxy image comparison with genuine source geometry can
+determine whether improved card coverage was the main problem.
+
+**Do not claim R2 PASS or FAIL until the native run has executed.**
+
+## Architectural blockers that R1 does not solve
+
+1. **Free VIEW_3D:** R1 explicitly updates physical vertex locations in
+   Python before each render. It is not a continuous GPU/per-viewport
+   implementation; a 60 Hz timer or scene-camera TRACK_TO is not a substitute
+   for per-draw GUI proof. Two simultaneous differently oriented viewports
+   cannot share one global mesh rotation and face both at once.
+2. **Six-view information loss:** six orthographic RGBA images do not contain
+   every hidden or subsequently revealed surface of a general concave mesh.
+   3D correspondence/depth or an alternative representation may be necessary.
+3. **Near-plane:** mathematical finite coverage is undefined for source
+   bounds touching the perspective near plane; 'ValueError' is intentional,
+   not a silent fallback. The P0 acceptance domain must not be narrowed
+   without project-owner approval.
+4. **EEVEE render geometry:** alpha blending/clipping, shadow/occlusion and
+   actual source-ray/surface intersections remain unverified.
+
+## Next decision and falsification gates
+
+- Read R2 genuine-source output; if it is still visibly wrong with exact
+  card coverage, **do not tune source-image blending as default**. Instead
+  isolate a correctly projected pixel ray/3-virtual-plane intersection and
+  compare it against independent CPU math and true original 3D visibility.
+- Experiment with a **separate runtime geometry mechanism** for actual VIEW_3D
+  that is independent of the scene camera, with measured frame pacing,
+  *before* asserting that physical single-plane operation is viable in
+  Bforartists 3.5.1. Material Displacement is rejected until proven.
+- If the required per-view geometry cannot be produced reliably in this
+  EEVEE target, document that structural limitation and compare explicit
+  tri-planar/detailed-depth or stationary-geometry alternatives. Never
+  relabel a static box as a single physical plane to pass the requirements.
+
+**Persistent state:** no merge, same Draft PR #1, main untouched,
+P0 NOT VERIFIED, P1 not started.
